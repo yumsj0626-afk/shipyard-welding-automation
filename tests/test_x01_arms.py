@@ -1,6 +1,7 @@
 """X01 arms on fake scripts: single + self-review (B3) and split roles (C) reach the same scorer."""
 import csv
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -66,6 +67,8 @@ def test_d01_and_v6_pass_the_independent_scorer_under_both_arms(monkeypatch, tmp
     assert {arm: (row["runs"], row["passed"], row["model_calls"]) for arm, row in overall.items()} == {
         "single": ("2", "2", "18"), "split": ("2", "2", "18")}
     assert float(overall["split"]["wilson_low"]) == pytest.approx(0.3424, abs=1e-4)
+    test = json.loads((tmp_path / "table/test.json").read_text())
+    assert test["cases"] == ["D01", "V6"] and test["p_value"] is None  # all passed: nothing to test
 
 
 def test_wilson_interval_matches_known_values():
@@ -73,6 +76,32 @@ def test_wilson_interval_matches_known_values():
     assert compare_arms.wilson(3, 3) == pytest.approx((0.4385, 1.0), abs=1e-4)
     assert compare_arms.wilson(0, 3) == pytest.approx((0.0, 0.5615), abs=1e-4)
     assert compare_arms.wilson(12, 24) == pytest.approx((0.3143, 0.6857), abs=1e-4)
+
+
+def test_cmh_reduces_to_known_single_table_values_and_skips_uninformative_cases():
+    a, b, c, d = 20, 10, 12, 18
+    n = a + b + c + d
+    pearson = n * (a * d - b * c) ** 2 / ((a + b) * (c + d) * (a + c) * (b + d))
+    one = compare_arms.cmh([(a, b, c, d)])
+    assert one["statistic"] == pytest.approx(pearson * (n - 1) / n)
+    assert one["odds_ratio"] == pytest.approx(a * d / (b * c))
+    woolf = (1 / a + 1 / b + 1 / c + 1 / d) ** 0.5  # RBG reduces to Woolf for one table
+    assert one["odds_ratio_low"] == pytest.approx(a * d / (b * c) * math.exp(-compare_arms.Z95 * woolf))
+    assert one["p_value"] == pytest.approx(0.0401, abs=1e-4)  # chi2(1) = 4.214
+    with_ceiling = compare_arms.cmh([(a, b, c, d), (30, 0, 30, 0), (0, 30, 0, 30)])
+    assert with_ceiling["strata"] == 1 and with_ceiling["statistic"] == pytest.approx(one["statistic"])
+    assert compare_arms.cmh([(30, 0, 30, 0)])["p_value"] is None
+    separated = compare_arms.cmh([(30, 0, 0, 30)])
+    assert separated["p_value"] < 1e-6 and separated["odds_ratio"] is None
+
+
+def test_a_changed_prompt_is_a_separate_arm_and_blocks_the_two_arm_test():
+    def run(arm, version, passed):
+        return {"arm": arm, "max_model_calls": 3, "prompt_version": version, "case_id": "D01",
+                "acceptance_passed": passed}
+    runs = [run("single", "report-v3+review-v1", True), run("split", "split-v1", False)]
+    assert compare_arms.compare_two_arms(runs)["arm_b"] == "split/3/split-v1"
+    assert compare_arms.compare_two_arms([*runs, run("split", "split-v2", True)]) is None
 
 
 def test_arm_options_are_checked_before_any_output_exists(tmp_path):
