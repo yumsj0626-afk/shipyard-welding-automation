@@ -24,7 +24,7 @@ from .report_retrieval import DEFAULT_CHAT_MODEL, DEFAULT_EMBED_MODEL, OpenAIRep
 from .rule_knowledge import RuleKnowledge, open_semantic_index
 from .simulator import Simulator
 from .reports import (FakeReportModel, FakeReportRecord, ReportDelivery, ReportInput,
-                      MAX_MODEL_CALLS, SPLIT_ROLES, adapter_description, validate_arm)
+                      MAX_MODEL_CALLS, SPLIT_ROLES, adapter_description, split_fake_script, validate_arm)
 
 ROOT = Path(__file__).resolve().parents[2]
 # Every development case is synthetic; stored outcomes carry this marker and
@@ -225,7 +225,9 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
                 received_tick=batch.tick,text=record.text,target_hint=record.target_hint),
                 published_evidence=delivery.published_evidence))
             if live_model is None:
-                scripts[record.report_id] = record.responses
+                # Case files hold single-agent scripts; the split roles replay them as three steps.
+                split = agent_arch == "split" and len(record.responses) == 2
+                scripts[record.report_id] = split_fake_script(record.responses) if split else record.responses
         return controller.handle_report_batch(batch.tick,batch.observations,reports,
                                              live_model or FakeReportModel(scripts),
                                              rule_knowledge=rule_knowledge, history=retriever,

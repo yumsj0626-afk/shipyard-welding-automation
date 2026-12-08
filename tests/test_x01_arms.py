@@ -13,19 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 LOAD_RECORDS = cli.load_report_records
 
 
-def split_script(single):
-    """The case files script the single agent (lookup, propose); the split roles say the same thing."""
-    lookup, proposal = map(json.loads, single)
-    return [json.dumps({"action": "interpret", "target": lookup["target"],
-                        "observation_kind": lookup["observation_kind"],
-                        "candidate_kind": proposal["kind"], "unresolved": []}),
-            json.dumps({"action": "verify", "supported": True, "evidence_ids": proposal["evidence_ids"],
-                        "restriction_ids": proposal["restriction_ids"], "missing": []}),
-            single[1]]
-
-
+CASES = ("D01", "D02", "D03", "D04", "V1", "V2", "V3", "V6")
+# The CLI turns the case files' single scripts into split steps itself (split_fake_script).
 SCRIPTS = {"single": lambda single: [*single, single[1]],  # self-review confirms the proposal
-           "split": split_script}
+           "split": lambda single: single}
 
 
 def run_arm(monkeypatch, tmp_path, case, arch):
@@ -66,6 +57,21 @@ def test_d01_and_v6_pass_the_independent_scorer_under_both_arms(monkeypatch, tmp
     assert {arm: (row["runs"], row["passed"], row["model_calls"]) for arm, row in overall.items()} == {
         "single": ("2", "2", "18"), "split": ("2", "2", "18")}
     assert float(overall["split"]["wilson_low"]) == pytest.approx(0.3424, abs=1e-4)
+
+
+@pytest.mark.parametrize("arch", ["single", "split"])
+@pytest.mark.parametrize("case", CASES)
+def test_every_registered_case_passes_the_scorer_under_both_arms(monkeypatch, tmp_path, case, arch):
+    _, summary, evaluation = run_arm(monkeypatch, tmp_path, case, arch)
+    assert evaluation["acceptance_passed"], evaluation["issues"]
+    assert summary["reports"]["model_calls"] == 3 * summary["reports"]["count"]
+
+
+def test_cli_fake_split_replays_the_case_scripts_without_test_help(tmp_path):
+    assert cli.main(["run", "--case", "D01", "--output", str(tmp_path / "run"),
+                     "--report-mode", "fake", "--agent-arch", "split"]) == 0
+    answers = ROOT / "evaluation/dev/D01"
+    assert score_run(tmp_path / "run", answers / "oracle.json", answers / "truth.jsonl")["acceptance_passed"]
 
 
 def test_wilson_interval_matches_known_values():

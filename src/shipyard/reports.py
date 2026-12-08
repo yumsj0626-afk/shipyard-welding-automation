@@ -272,6 +272,17 @@ class FakeReportModel:
         return response
 
 
+def split_fake_script(single: list[str]) -> list[str]:
+    """Case files script the single agent (lookup, propose); the split roles say the same thing."""
+    lookup, proposal = map(json.loads, single)
+    return [json.dumps({"action": "interpret", "target": lookup["target"],
+                        "observation_kind": lookup["observation_kind"],
+                        "candidate_kind": proposal["kind"], "unresolved": []}),
+            json.dumps({"action": "verify", "supported": True, "evidence_ids": proposal["evidence_ids"],
+                        "restriction_ids": proposal["restriction_ids"], "missing": []}),
+            single[1]]
+
+
 def report_fingerprint(item: ReportDelivery) -> str:
     return digest({"report":item.report.model_dump(mode="json",exclude={"received_tick"}),
                    "published_evidence":sorted((e.model_dump(mode="json") for e in item.published_evidence),key=lambda e:e["evidence_id"])})
