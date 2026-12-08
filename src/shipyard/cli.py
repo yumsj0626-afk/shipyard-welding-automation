@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 import platform
 import sqlite3
 import sys
@@ -220,8 +221,21 @@ def main(argv=None):
     preflight.add_argument('--llm-policy',type=Path,default=ROOT/'config/llm-policy.json')
     preflight.add_argument('--check-access',action='store_true')
     inspect=commands.add_parser('inspect');inspect.add_argument('--run-dir',type=Path,required=True)
+    upload=commands.add_parser('upload-drive',help='실행 결과 폴더를 팀 드라이브의 runs/에 올려 보드에 보이게 한다')
+    upload.add_argument('--run-dir',type=Path,required=True)
+    upload.add_argument('--folder',default=os.environ.get('SHIPYARD_DRIVE_FOLDER'),help='팀 드라이브 폴더 ID (기본: SHIPYARD_DRIVE_FOLDER)')
+    upload.add_argument('--label',help='보드에 보일 실행 이름 (기본: 실행 폴더 이름)')
+    upload.add_argument('--client-secret',type=Path,default=ROOT/'config/drive-client.local.json')
+    upload.add_argument('--token',type=Path,default=ROOT/'config/drive-token.local.json')
     args=parser.parse_args(argv)
+    if args.command=='upload-drive' and not args.folder:
+        parser.error('--folder 또는 환경 변수 SHIPYARD_DRIVE_FOLDER에 드라이브 폴더 ID가 필요해요')
     try:
+        if args.command=='upload-drive':
+            from .drive import upload_run
+            print(json.dumps(upload_run(args.run_dir,args.folder,label=args.label,client_secret=args.client_secret,
+                                        token_path=args.token),ensure_ascii=False,indent=2))
+            return 0
         if args.command=='llm-preflight':
             from .responses import load_policy, preflight as inspect_llm
             print(json.dumps(inspect_llm(load_policy(args.llm_policy),check_access=args.check_access),ensure_ascii=False,indent=2))

@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>용접 재계획 프로젝트 보드</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+/* 레이아웃: 상단 고정 탭 + 접히는 섹션. 표는 핵심 열만 보이고 행을 누르면 나머지가 펼쳐진다. 설명은 ? 뒤에 숨긴다 */
+:root{
+  --bg:#F1F4F5; --surface:#FFFFFF; --ink:#16212B; --muted:#586773; --line:#D3DAE0;
+  --accent:#0A6C8F; --accent-ink:#FFFFFF;
+  --ok:#1D7A4E; --warn:#9A5C06; --crit:#B3372B; --hold:#674BA0;
+  --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#10171D; --surface:#18222B; --ink:#E4EAEE; --muted:#96A5B1; --line:#2C3A45;
+  --accent:#4DB5D8; --accent-ink:#06222D;
+  --ok:#58C08C; --warn:#E0A542; --crit:#EE7B6E; --hold:#AD99E3; color-scheme:dark } }
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55}
+[hidden]{display:none!important}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{position:sticky;top:0;z-index:9;background:var(--surface);border-bottom:1px solid var(--line)}
+.top-in{max-width:1080px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding-block:.75rem 0}
+.brand{font-weight:700;font-size:1.05rem;letter-spacing:-.01em}
+.acct{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;font-size:.8rem;color:var(--muted)}
+.acct a{font-family:var(--mono)}
+nav{display:flex;gap:.25rem;overflow-x:auto;width:100%;margin-top:.5rem}
+nav a{flex:none;padding:.5rem .8rem;color:var(--muted);text-decoration:none;font-weight:500;border-bottom:3px solid transparent;white-space:nowrap}
+nav a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding-block:1.5rem 4rem;display:flex;flex-direction:column;gap:1.5rem}
+h2{font-size:1.08rem;margin:0}
+section{display:flex;flex-direction:column;gap:.6rem;min-width:0}
+.sec-h{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;justify-content:space-between}
+.sec-t{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:0;min-height:2.25rem;cursor:pointer;display:inline-flex;align-items:center;gap:.55rem;text-align:left}
+.chev{flex:none;width:.5rem;height:.5rem;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg)}
+[aria-expanded="true"]>.chev{transform:rotate(45deg)}
+.count{font-family:var(--mono);font-size:.78rem;font-weight:500;color:var(--muted);background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:999px;padding:0 .5rem}
+.help{margin:0;padding:.6rem .8rem;border-left:3px solid var(--accent);border-radius:0 5px 5px 0;background:color-mix(in srgb,var(--accent) 7%,var(--surface));font-size:.88rem;max-width:70ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.scroll{overflow-x:auto}
+.btn{font:inherit;font-weight:500;font-size:.88rem;padding:.4rem .8rem;border-radius:5px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--crit)}
+.btn.danger.armed{background:var(--crit);color:var(--surface);border-color:var(--crit)}
+.btn.sm{padding:.2rem .6rem;font-size:.8rem;min-height:1.9rem}
+.btn.q{width:1.9rem;padding:0;border-radius:999px;color:var(--muted)}
+.btn.q[aria-expanded="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.fold{align-self:flex-start;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+.tabs .btn[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:.8rem;padding:.5rem .7rem;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:.5rem .7rem;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums;font-family:var(--mono);white-space:nowrap}
+td.long{min-width:14rem}
+.rowbtn{font:inherit;font-weight:500;color:inherit;background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:baseline;gap:.55rem;text-align:left}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+tr.open .clamp{display:block}
+tr.open td{border-bottom:0}
+tr.open td,tr.detail td{background:color-mix(in srgb,var(--ink) 3%,var(--surface))}
+tr.detail td{padding:.1rem .7rem .9rem 1.85rem}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.3rem 1rem;margin:0 0 .6rem}
+dt{color:var(--muted);font-size:.8rem}
+dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.grp-h td{background:color-mix(in srgb,var(--ink) 5%,var(--surface));font-weight:600;font-size:.82rem;padding-block:.3rem}
+.mono{font-family:var(--mono);font-size:.82em}
+.na{color:var(--muted);font-family:var(--sans)}
+.chip{display:inline-block;font-size:.78rem;font-weight:500;padding:.05rem .5rem;border-radius:999px;border:1px solid var(--line);white-space:nowrap;color:var(--muted)}
+.chip.ok{color:var(--ok);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.chip.info{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.chip.warn{color:var(--warn);border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.chip.hold{color:var(--hold);border-color:var(--hold);background:color-mix(in srgb,var(--hold) 10%,transparent)}
+.chip.crit{color:var(--crit);border-color:var(--crit);background:color-mix(in srgb,var(--crit) 10%,transparent)}
+.chip.fact{color:var(--surface);background:var(--ink);border-color:var(--ink)}
+.chip.assume{color:var(--ink);border:1px dashed var(--muted)}
+.chip.mod{font-family:var(--mono);border-radius:4px;color:var(--ink)}
+.state{padding:1.25rem 1rem;color:var(--muted);text-align:center}
+.gate{padding:2rem 1.25rem;display:flex;flex-direction:column;align-items:center;gap:.9rem;text-align:center}
+.gate p{margin:0;max-width:52ch}
+.note{font-size:.86rem;color:var(--muted);margin:0}
+.banner{padding:.7rem 1rem;border:1px solid var(--warn);border-radius:6px;background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+.meter{display:inline-block;width:4rem;height:.45rem;border-radius:3px;background:var(--line);vertical-align:middle;margin-right:.4rem;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ok)}
+.meter.low i{background:var(--warn)}
+.prog{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+/* 처리 흐름 */
+.stage{display:grid;grid-template-columns:10rem minmax(0,1fr);gap:.5rem 1.25rem;padding:1rem;border-top:1px solid var(--line)}
+.stage:first-child{border-top:0}
+.stage-n{font-family:var(--mono);color:var(--accent);font-size:.8rem}
+.stage-t{font-weight:600}
+.steps{display:flex;flex-direction:column;gap:.9rem;min-width:0}
+.step-h{display:flex;flex-wrap:wrap;gap:.4rem .6rem;align-items:center}
+.io{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem 1.25rem;margin-top:.3rem;font-size:.86rem}
+.io b{display:block;font-weight:500;font-size:.78rem;color:var(--muted)}
+.io .via{color:var(--accent);font-family:var(--mono);font-size:.78rem}
+/* tick 타임라인 */
+.gantt{display:grid;gap:5px 0;align-items:center;padding:1rem;font-size:.8rem}
+.g-lab{font-family:var(--mono);font-weight:500}
+.bar{height:1.7rem;margin-inline:1px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);overflow:hidden;white-space:nowrap}
+.bar.WELD{background:var(--accent);color:var(--accent-ink)}
+.bar.SETUP{background:color-mix(in srgb,var(--warn) 32%,var(--surface));color:var(--ink)}
+.bar.MOVE{background:repeating-linear-gradient(135deg,var(--line) 0 4px,var(--surface) 4px 8px);color:var(--muted)}
+.tick{font-family:var(--mono);color:var(--muted);border-left:1px solid var(--line);padding-left:3px;font-size:.75rem}
+.ev{font-family:var(--mono);font-size:.75rem;color:var(--crit);border-left:2px solid var(--crit);padding-left:3px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;padding:0 1rem 1rem;font-size:.8rem;color:var(--muted)}
+.legend .bar{width:2rem;height:.8rem;display:inline-flex;margin-right:.3rem}
+/* 편집 대화상자 */
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:0;width:min(38rem,calc(100% - 2rem));max-height:calc(100% - 2rem)}
+dialog::backdrop{background:rgb(0 0 0 / .45)}
+#form{display:flex;flex-direction:column;gap:.85rem;padding:1.25rem}
+#form h2{font-size:1.1rem}
+.fld{display:flex;flex-direction:column;gap:.2rem}
+.fld label{font-size:.8rem;font-weight:500;color:var(--muted)}
+.fld input,.fld select,.fld textarea{font:inherit;padding:.45rem .55rem;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);width:100%}
+.fld textarea{min-height:5.5rem;resize:vertical}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.85rem}
+.f-foot{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.f-foot .sp{flex:1}
+.err{color:var(--crit);font-size:.86rem;margin:0}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1.25rem + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:.55rem 1rem;border-radius:6px;font-size:.88rem;z-index:20;max-width:calc(100% - 2rem)}
+@media (max-width:640px){
+  .stage{grid-template-columns:minmax(0,1fr)}
+  .io{grid-template-columns:minmax(0,1fr)}
+  dl{grid-template-columns:minmax(0,1fr);gap:0 1rem}
+  dd{margin-bottom:.4rem}
+  .acct{margin-left:0}
+}
+@media (prefers-reduced-motion:no-preference){ .meter i{transition:width .3s} .chev{transition:transform .15s} }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in gut">
+  <div class="brand">용접 재계획 보드</div>
+  <div class="acct" id="acct"></div>
+  <nav id="nav" aria-label="화면"></nav>
+</div></header>
+<main id="main" class="wrap gut"></main>
+<dialog id="dlg" aria-labelledby="dlg-t"><form id="form" novalidate></form></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+// 처음 한 번 채우는 값. 방법은 board/README.md에 있어요.
+const CONFIG = {
+  clientId: '28748301058-mmhnud40ejlcdpufad9f5vidk8og8oba.apps.googleusercontent.com',   // Google Cloud의 '웹 애플리케이션' OAuth 클라이언트 ID (…apps.googleusercontent.com)
+  folderId: '1FopOUEwjvXHZrlupf2i8W1M06m8q6a1K',   // 팀이 함께 쓰는 드라이브 폴더 ID (폴더 주소 맨 끝 부분)
+};
+const REPO = 'https://github.com/yumsj0626-afk/shipyard-welding-automation';
+// shortcut: 드라이브 전체 권한. 다른 사람이 Python으로 올린 파일까지 읽으려면 필요해요. 공개 앱으로 바꿀 때 범위를 다시 검토해요.
+const SCOPE = 'https://www.googleapis.com/auth/drive';
+const API = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const ALL = 'supportsAllDrives=true';
+const POLL_MS = 30000;
+
+const STAGES = ['보고 해석','근거 확인','영향 작업 판단','보류·대체 재배정','검증·시뮬레이션 실행'];
+const BASIS = ['면담 근거','실행 기록','원문 가상 사례','실험용 가정','연구 가설'];
+const F = (key,label,type='text',opts) => ({key,label,type,opts});
+// 받침에 맞는 조사 붙이기: josa('회의록','이','가') → 회의록이
+const josa = (w,a,b) => { const c=w.charCodeAt(w.length-1); return w+(c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28 ? a : b); };
+
+// main = 표에 바로 보이는 열. 나머지 필드는 행을 펼쳤을 때 보인다. 선택지 값은 저장된 데이터와 맞춰야 하므로 바꾸지 않는다.
+const KINDS = {
+  spec:{name:'항목', sort:['group','id'], main:['id','title','status'], fields:[F('id','ID'),F('title','항목'),F('scope','범위','select',['최소 구현','확장']),F('group','분류','select',['구현 작업','수락 기준','보고·LLM 연결','평가 계획','확장 후보']),F('status','상태','select',['완료','진행 중','계획','보류','미착수']),F('detail','내용','long'),F('files','관련 파일','files')]},
+  stages:{name:'모듈 단계', sort:['order'], main:['module'], fields:[F('order','순서','number'),F('stage','단계','select',STAGES),F('module','모듈'),F('mtype','종류','select',['에이전트','RDB','코드 규칙','솔버','검증','시뮬레이터','독립 평가']),F('input','받는 것','long'),F('from','어디서 받나'),F('output','내보내는 것','long'),F('to','어디로 보내나'),F('file','코드 파일','files')]},
+  traces:{name:'기록', sort:['tick','order'], main:['tick','stage','what','result'], fields:[F('run','실행'),F('tick','tick','number'),F('order','순서','number'),F('stage','단계','select',STAGES),F('what','한 일','long'),F('result','결과'),F('ref','관련 ID')]},
+  jobs:{name:'작업', sort:['id'], main:['id','duration','due','weight','zone'], fields:[F('id','작업'),F('duration','처리시간','number'),F('setup','준비시간','number'),F('due','납기','number'),F('weight','가중치','number'),F('zone','구역'),F('ready','자재 준비','select',['TRUE','FALSE','UNKNOWN']),F('state','시작 상태'),F('basis','근거 종류','select',BASIS),F('note','메모','long')]},
+  robots:{name:'로봇', sort:['id'], main:['id','capable','zone'], fields:[F('id','로봇'),F('capable','할 수 있는 작업'),F('zone','시작 위치'),F('state','시작 상태'),F('basis','근거 종류','select',BASIS),F('note','메모','long')]},
+  zones:{name:'구역', sort:['id'], main:['id','capacity'], fields:[F('id','구역'),F('capacity','동시 작업 수','number'),F('rule','점유 규칙','long'),F('basis','근거 종류','select',BASIS)]},
+  precedences:{name:'선행관계', sort:['before','after'], main:['before','after'], fields:[F('before','앞 작업'),F('after','뒤 작업'),F('rule','시작 조건','long'),F('basis','근거 종류','select',BASIS)]},
+  events:{name:'사건', sort:['case','tick','id'], main:['case','tick','kind','target'], fields:[F('case','시나리오'),F('tick','도착 tick','number'),F('id','사건 ID'),F('incident','발생 회차'),F('kind','종류','select',['FITUP_FAILED','PAIR_UNREACHABLE','PAIR_REACHABILITY_CHANGED','REPAIR_REPORTED','RECHECK_REPORTED','MATERIAL_READINESS_CHANGED','ROBOT_AVAILABILITY_CHANGED','ZONE_AVAILABILITY_CHANGED','IDENTITY_UNCERTAIN']),F('target','대상'),F('evidence','근거'),F('releases','풀리는 제한'),F('report','보고 문장','long')]},
+  policies:{name:'정책', sort:['id'], main:['name','value'], fields:[F('id','ID'),F('name','이름'),F('value','내용','long'),F('source','출처'),F('basis','근거 종류','select',BASIS)]},
+  execlogs:{name:'실행 로그', sort:['run','start','robot'], main:['run','job','robot','phase','start','end'], fields:[F('run','실행'),F('job','작업'),F('robot','로봇'),F('phase','단계','select',['MOVE','SETUP','WELD']),F('start','시작','number'),F('end','종료','number'),F('zone','구역')]},
+  results:{name:'실험 결과', sort:['scenario','date','run'], fields:[F('scenario','시나리오'),F('run','실행'),F('date','날짜'),F('mode','입력 방식','select',['정형 사건','fake 보고','실제 LLM']),F('solver','솔버','select',['CP-SAT','Gurobi']),F('agent','에이전트 구조','select',['없음(정형)','보고 어댑터','단일 에이전트','역할 분리']),F('resume','작업 재개시간(tick)','number'),F('autoOk','사람 개입 없이 처리한 사건 수','number'),F('autoTotal','평가한 사건 수','number'),F('tardiness','가중 납기 지연','number'),F('reportOk','바르게 처리한 보고 수','number'),F('reportTotal','전체 보고 수','number'),F('missing','제약 누락','number'),F('excess','제약 과잉','number'),F('violations','실행 위반','number'),F('accepted','개발 수락','select',['통과','실패','미채점']),F('basis','근거 종류','select',BASIS),F('note','메모','long'),F('files','증거 파일','files')]},
+  solvercmp:{name:'비교 기준', sort:['order'], main:['criterion','cpsat','gurobi','status'], fields:[F('order','순서','number'),F('criterion','기준'),F('cpsat','CP-SAT','long'),F('gurobi','Gurobi','long'),F('status','확인 상태','select',['확인됨','미확인','보류'])]},
+  sources:{name:'자료', sort:['kind','date'], main:['name','kind','date'], fields:[F('name','자료'),F('kind','구분','select',['현재 기준','검토 전 초안','이전 초안','증거 기록','참고']),F('version','버전'),F('date','날짜'),F('location','위치','files'),F('hash','SHA-256'),F('note','메모','long')]},
+  claims:{name:'사실·가정', sort:['basis'], main:['basis','claim'], fields:[F('claim','내용','long'),F('basis','근거 종류','select',BASIS),F('source','출처'),F('limit','주의할 점','long')]},
+  decisions:{name:'결정', sort:['id'], main:['id','title','status'], fields:[F('id','ID'),F('title','결정'),F('status','상태','select',['채택','개발 기본안','보류','미정']),F('detail','내용','long'),F('date','날짜'),F('ref','근거 문서','files')]},
+  tasks:{name:'할 일', sort:['owner','status','title'], main:['title','status','next'], fields:[F('title','할 일'),F('owner','담당자'),F('status','상태','select',['할 일','진행 중','완료','보류']),F('next','다음에 할 것','long'),F('due','기한'),F('issue','이슈','issue'),F('files','관련 파일','files')]},
+  issues:{name:'이슈', sort:['number'], fields:[F('number','번호','number'),F('title','제목'),F('state','상태','select',['열림','닫힘']),F('owner','담당자'),F('files','관련 파일','files'),F('note','메모','long')]},
+  meetings:{name:'회의록', sort:['date'], main:['date','title','decisions'], fields:[F('date','날짜'),F('title','제목'),F('attendees','참석자'),F('notes','논의 내용','long'),F('decisions','결정한 것','long'),F('actions','다음에 할 것','long')]},
+};
+const TONE = {완료:'ok',통과:'ok',채택:'ok',확인됨:'ok',닫힘:'ok','현재 기준':'ok',TRUE:'ok','진행 중':'info','개발 기본안':'info',계획:'info',열림:'info','할 일':'info','증거 기록':'info',업로드:'info',보류:'hold',미정:'warn','검토 전 초안':'warn',미확인:'warn',UNKNOWN:'warn',실패:'crit',FALSE:'crit','면담 근거':'fact','실행 기록':'fact','원문 가상 사례':'assume','실험용 가정':'assume','연구 가설':'assume'};
+const VIEWS = [['spec','구현 명세'],['flow','처리 흐름'],['data','데이터'],['experiments','실험 비교'],['evidence','근거·버전'],['tracking','작업 추적']];
+const VIEW_KINDS = {data:['jobs','robots','zones','precedences','events','policies','execlogs']};
+
+function loadOpen(){ try { return JSON.parse(localStorage.getItem('wrb-open')) || {}; } catch { return {}; } }
+function saveOpen(){ try { localStorage.setItem('wrb-open', JSON.stringify(S.open)); } catch {} }
+// phase: setup(설정 전) → signin → loading → init(드라이브에 데이터 없음) | ready
+const S = {phase:'signin', token:null, err:null, busy:false, synced:null,
+  boardId:null, boardVersion:null, board:{collections:{}}, runs:{},
+  view:'spec', dataTab:'jobs', run:null, open:loadOpen(), help:new Set(), rowOpen:new Set(), showDone:{}};
+const $ = s => document.querySelector(s);
+function h(tag, a, ...kids){
+  const e = document.createElement(tag);
+  for (const k in a||{}) { const v=a[k]; if (v==null||v===false) continue;
+    if (k==='class') e.className=v; else if (k.startsWith('on')) e.addEventListener(k.slice(2),v); else e.setAttribute(k, v===true?'':v); }
+  for (const c of kids.flat(3)) { if (c==null||c===false) continue; e.append(c.nodeType?c:document.createTextNode(String(c))); }
+  return e;
+}
+const chip = (v,cls) => v==null||v==='' ? '–' : h('span',{class:'chip '+(cls||TONE[v]||'')},v);
+const chev = () => h('span',{class:'chev','aria-hidden':'true'});
+const cmp = (a,b) => (typeof a==='number'&&typeof b==='number') ? a-b : String(a??'￿').localeCompare(String(b??'￿'),'ko',{numeric:true});
+
+/* ── 드라이브 ── */
+async function drive(url, opts={}){
+  const res = await fetch(url,{...opts,headers:{Authorization:'Bearer '+S.token,...(opts.headers||{})}});
+  if (res.status===401) { S.token=null; S.phase='signin'; S.err='로그인이 만료됐어요. 다시 로그인해 주세요.'; render(); throw new Error('auth'); }
+  if (res.status===403||res.status===404) throw new Error('드라이브 폴더에 접근하지 못했어요. 이 계정이 폴더를 공유받았는지, 편집 권한이 있는지 확인해 주세요.');
+  if (!res.ok) throw new Error(`드라이브 요청이 실패했어요 (${res.status}). 잠시 뒤 다시 시도해 주세요.`);
+  return res;
+}
+const list = async query => (await (await drive(`${API}?q=${encodeURIComponent(query)}&fields=files(id,name,modifiedTime,version)&pageSize=1000&includeItemsFromAllDrives=true&${ALL}`)).json()).files;
+const content = async id => (await drive(`${API}/${id}?alt=media&${ALL}`)).json();
+const inFolder = (parent, extra) => `'${parent}' in parents and trashed=false and ${extra}`;
+
+async function sync(){
+  if (S.busy) return;
+  S.busy = true;
+  try {
+    const [b] = await list(inFolder(CONFIG.folderId,"name='board.json'"));
+    if (!b) { S.phase='init'; return; }
+    if (b.version!==S.boardVersion) { S.board=await content(b.id); S.boardId=b.id; S.boardVersion=b.version; }
+    const [rf] = await list(inFolder(CONFIG.folderId,"name='runs' and mimeType='application/vnd.google-apps.folder'"));
+    const files = rf ? await list(inFolder(rf.id,"mimeType='application/json'")) : [];
+    const next = {};
+    await Promise.all(files.map(async f => {
+      const old = S.runs[f.id];
+      next[f.id] = old&&old.modifiedTime===f.modifiedTime ? old : {modifiedTime:f.modifiedTime, data:await content(f.id).catch(()=>null)};
+    }));
+    S.runs = next; S.phase='ready'; S.synced=new Date(); S.err=null;
+  } finally { S.busy=false; render(); }
+}
+// shortcut: 드라이브는 조건부 저장이 없어, 저장 직전에 최신본을 다시 읽고 이 행만 바꿔 올린다. 같은 순간 두 사람이 저장하면 한쪽이 덮일 수 있다. 팀이 커지면 구글 시트나 DB로 옮긴다.
+async function save(kind, id, data){
+  S.busy = true;
+  try {
+    const fresh = await content(S.boardId);
+    const c = ((fresh.collections ||= {})[kind] ||= {});
+    if (data) c[id]=data; else delete c[id];
+    const r = await drive(`${UPLOAD}/${S.boardId}?uploadType=media&fields=version&${ALL}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(fresh)});
+    S.board=fresh; S.boardVersion=(await r.json()).version; S.synced=new Date();
+  } finally { S.busy=false; render(); }
+}
+async function initBoard(btn){
+  btn.disabled = true;
+  try {
+    const seed = await fetch('seed.json').then(r=>{ if(!r.ok) throw new Error('시작 데이터(seed.json)를 불러오지 못했어요.'); return r.json(); });
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify({name:'board.json',mimeType:'application/json',parents:[CONFIG.folderId]})],{type:'application/json'}));
+    form.append('file', new Blob([JSON.stringify(seed)],{type:'application/json'}));
+    await drive(`${UPLOAD}?uploadType=multipart&${ALL}`,{method:'POST',body:form});
+    await sync();
+    toast('시작 데이터를 넣었어요');
+  } catch(e){ fail(e); btn.disabled=false; }
+}
+function fail(e){ if (e.message!=='auth') { S.err=e.message; render(); } }
+
+/* ── 로그인 ── */
+let tokenClient;
+function signIn(){
+  if (!window.google?.accounts?.oauth2) { S.err='구글 로그인 스크립트를 불러오지 못했어요. 인터넷 연결이나 광고 차단 확장을 확인해 주세요.'; return render(); }
+  tokenClient ||= google.accounts.oauth2.initTokenClient({client_id:CONFIG.clientId, scope:SCOPE, callback:t=>{
+    if (t.error) { S.err='로그인하지 못했어요. 다시 시도해 주세요.'; return render(); }
+    S.token=t.access_token; S.err=null; S.phase='loading'; render();
+    sync().catch(fail);
+  }});
+  tokenClient.requestAccessToken();
+}
+function signOut(){
+  try { google.accounts.oauth2.revoke(S.token, ()=>{}); } catch {}
+  Object.assign(S,{token:null, phase:'signin', board:{collections:{}}, runs:{}, boardId:null, boardVersion:null}); render();
+}
+
+/* ── 데이터 조회 ── */
+// 업로드된 실행 결과(runs/*.json)를 표 행으로 바꾼다. 여기서 만든 행은 읽기 전용이에요.
+const MODE = {structured:'정형 사건', fake:'fake 보고', responses:'실제 LLM'};
+function runRows(kind){
+  const out = [];
+  for (const [fid, {data:d}] of Object.entries(S.runs)) {
+    if (!d || d.schema!=='shipyard-board-run/1') continue;
+    const m = d.manifest||{}, ev = d.evaluation, sm = d.summary||{}, mode = m.report_mode||'structured';
+    if (kind==='results') out.push({_id:'run:'+fid, _auto:true, scenario:m.case_id, run:d.label, date:(m.started_at||'').slice(0,10),
+      mode:MODE[mode]||mode, solver:'CP-SAT', agent:mode==='structured'?'없음(정형)':'보고 어댑터', resume:null,
+      autoOk:ev?.autonomous_correct_count??null, autoTotal:ev?.evaluated_event_count??null,
+      tardiness:ev?.total_weighted_tardiness_completed_jobs??null,
+      reportOk:ev?ev.events.filter(e=>e.correct_action).length:null, reportTotal:ev?ev.events.length:null,
+      missing:null, excess:null, violations:ev?.executed_violation_count??null,
+      accepted:ev?(ev.acceptance_passed?'통과':'실패'):'미채점', basis:'실행 기록',
+      note:`종료 상태 ${sm.termination||'–'}, 끝난 작업 ${(sm.completed_jobs||[]).length}개, 사람 확인 요청 ${sm.additional_human_requests??'–'}건. 재개시간은 지표 정의가 확정되지 않아 비워 뒀어요.`,
+      files:''});
+    if (kind==='execlogs') (d.execution||[]).forEach((r,i)=>out.push({_id:`run:${fid}:${i}`, _auto:true, run:d.label, case:m.case_id,
+      job:r.job_id, robot:r.robot_id, phase:r.phase, start:Number(r.start_tick), end:Number(r.end_tick), zone:r.zone_id||r.to_zone_id}));
+  }
+  return out;
+}
+function rows(kind, filter){
+  const def = KINDS[kind], sel = Object.fromEntries(def.fields.filter(f=>f.opts).map(f=>[f.key,f.opts]));
+  const key = (r,k) => sel[k] ? sel[k].indexOf(r[k]) : r[k];   // 선택 항목은 정의한 순서대로 정렬
+  const own = Object.entries(S.board.collections?.[kind]||{}).map(([id,d])=>({...d,_id:id}));
+  const rs = own.concat(runRows(kind)).sort((a,b)=>{ for(const k of def.sort){ const c=cmp(key(a,k),key(b,k)); if(c) return c; } return 0; });
+  return filter ? rs.filter(filter) : rs;
+}
+
+/* ── 표시 ── */
+function fileLinks(v){
+  return String(v).split(/[\s,]+/).filter(Boolean).map((p,i)=>{
+    // Git에서 제외한 로컬 경로는 저장소에 없으므로 링크하지 않는다
+    const url = /^https?:\/\//.test(p) ? p : /^(references-local|outputs|artifacts)\//.test(p) ? null : /^[\w.@~-]+(\/[\w.@~+-]+)+\/?$|^[\w.@~-]+\.\w+$/.test(p) ? REPO+'/blob/main/'+p : null;
+    return [i?' ':null, url ? h('a',{href:url,target:'_blank',rel:'noopener',class:'mono'},p.replace(/^https?:\/\/(www\.)?/,'')) : h('span',{class:'mono'},p)];
+  });
+}
+function issueLink(v){
+  const s=String(v).replace(/^#/,'');
+  return /^\d+$/.test(s) ? h('a',{href:`${REPO}/issues/${s}`,target:'_blank',rel:'noopener',class:'mono'},'#'+s) : /^https?:\/\//.test(s) ? h('a',{href:s,target:'_blank',rel:'noopener',class:'mono'},s.replace(/^.*\/issues\//,'#')) : s;
+}
+function val(f, r){
+  const v = r[f.key];
+  if (v==null||v==='') return '–';
+  return f.type==='select' ? chip(v) : f.type==='files' ? fileLinks(v) : f.type==='issue' ? issueLink(v) : v;
+}
+const rowName = (kind,r) => String(r[KINDS[kind].fields[0].key] ?? KINDS[kind].name);
+
+// 표: 첫 칸을 누르면 그 행의 나머지 정보와 수정 버튼이 펼쳐진다
+function table(kind, rs, o={}){
+  const def = KINDS[kind];
+  const cs = (o.cols||def.main).map(c => typeof c==='string' ? def.fields.find(f=>f.key===c) : c);
+  const shown = new Set(cs.flatMap(c=>c.keys||[c.key]));
+  const rest = def.fields.filter(f=>!shown.has(f.key));
+  let g;
+  return h('div',{class:'card scroll'}, h('table',null,
+    h('thead',null,h('tr',null, cs.map(c=>h('th',{scope:'col'},c.label)))),
+    h('tbody',null, rs.map(r => {
+      const key = kind+'/'+r._id, open = S.rowOpen.has(key), gl = o.group && o.group(r), out = [];
+      if (o.group && gl!==g) { g = gl; out.push(h('tr',{class:'grp-h'},h('td',{colspan:cs.length},`${gl} ${rs.filter(x=>o.group(x)===gl).length}`))); }
+      out.push(h('tr',{class:open?'open':null}, cs.map((c,i) => {
+        const body = c.render ? c.render(r) : val(c,r), inner = c.type==='long' ? h('div',{class:'clamp'},body) : body;
+        return i ? h('td',{class:c.cls||(c.type==='number'?'num':c.type==='long'?'long':null)},inner)
+          : h('td',null,h('button',{class:'rowbtn',type:'button','aria-expanded':String(open),onclick:()=>{ open?S.rowOpen.delete(key):S.rowOpen.add(key); render(); }},chev(),inner));
+      })));
+      if (open) out.push(h('tr',{class:'detail'},h('td',{colspan:cs.length},
+        h('dl',null, rest.filter(f=>r[f.key]!=null&&r[f.key]!=='').map(f=>[h('dt',null,f.label),h('dd',null,val(f,r))])),
+        r._auto ? h('p',{class:'note'},'Python으로 올린 실행 결과라 여기서는 고칠 수 없어요. 드라이브의 runs 폴더에서 파일을 지우면 사라져요.')
+          : h('button',{class:'btn sm',type:'button',onclick:()=>openForm(kind,r)},'수정'))));
+      return out;
+    }))));
+}
+const empty = kind => h('div',{class:'card state'},`아직 ${josa(KINDS[kind].name,'이','가')} 없어요. ‘+ 추가’를 눌러 등록해 보세요.`);
+// 접히는 섹션. 설명은 ? 버튼을 눌러야 보인다
+function panel(key, title, help, o, body){
+  const open = S.open[key] ?? (o.open!==false), helpOn = S.help.has(key);
+  return h('section',null,
+    h('div',{class:'sec-h'},
+      h('h2',null,h('button',{class:'sec-t',type:'button','aria-expanded':String(open),onclick:()=>{ S.open[key]=!open; saveOpen(); render(); }},chev(),title,o.count?h('span',{class:'count'},o.count):null)),
+      h('div',{class:'tabs'}, o.extra,
+        help&&h('button',{class:'btn sm q',type:'button','aria-expanded':String(helpOn),'aria-label':title+' 설명',onclick:()=>{ helpOn?S.help.delete(key):S.help.add(key); render(); }},'?'),
+        o.add)),
+    helpOn&&h('p',{class:'help'},help),
+    open&&body());
+}
+function section(key, title, help, kind, o={}){
+  const all = rows(kind,o.filter), done = o.done ? all.filter(o.done) : [], showDone = !!S.showDone[key];
+  const rs = showDone ? all : all.filter(r=>!done.includes(r));
+  return panel(key, title, help, {open:o.open==='auto' ? all.length>0 : o.open, count:all.length, extra:o.extra,
+      add:h('button',{class:'btn sm',type:'button','aria-label':KINDS[kind].name+' 추가',onclick:()=>openForm(kind,null,o.defaults)},'+ 추가')},
+    () => !all.length ? empty(kind) : [
+      rs.length ? (o.body ? o.body(rs) : table(kind,rs,o)) : h('p',{class:'note'},'남은 항목이 없어요.'),
+      done.length ? h('button',{class:'btn sm fold',type:'button','aria-expanded':String(showDone),onclick:()=>{ S.showDone[key]=!showDone; render(); }},`${o.doneLabel||'완료'} ${done.length}건 ${showDone?'숨기기':'보기'}`) : null]);
+}
+
+/* ── 화면 ── */
+function viewSpec(){
+  const sec = (key,title,help,scope,defScope) => {
+    const mine = r => scope==='최소 구현' ? r.scope===scope : r.scope!=='최소 구현';
+    const rs = rows('spec',mine), d = rs.filter(r=>r.status==='완료').length;
+    return section(key,title,help,'spec',{filter:mine, group:r=>r.group||'분류 없음', done:r=>r.status==='완료', defaults:{scope:defScope,status:'미착수'},
+      extra:rs.length ? h('span',{class:'prog'},h('span',{class:'meter'},h('i',{style:`width:${100*d/rs.length}%`})),`${d}/${rs.length} 완료`) : null});
+  };
+  return [sec('spec-min','최소 구현','사건 한 건을 끝까지 처리하는 데 꼭 필요한 항목이에요. 직접 실행해서 확인한 것만 ‘완료’로 바꿔 주세요.','최소 구현','최소 구현'),
+    sec('spec-ext','확장 기능','최소 구현이 끝난 뒤, 필요해지면 붙일 기능이에요.','확장','확장')];
+}
+function pipeline(rs){
+  return h('div',{class:'card'}, STAGES.map((name,i)=>{
+    const steps = rs.filter(r=>r.stage===name);
+    return h('div',{class:'stage'},
+      h('div',null,h('div',{class:'stage-n'},`${i+1}단계`),h('div',{class:'stage-t'},name)),
+      h('div',{class:'steps'}, steps.length ? steps.map(r=>h('div',null,
+        h('div',{class:'step-h'}, chip(r.mtype,'mod'), h('strong',{class:'mono'},r.module||'–'), r.file&&h('span',null,fileLinks(r.file)),
+          h('button',{class:'btn sm',type:'button','aria-label':(r.module||'단계')+' 수정',onclick:()=>openForm('stages',r)},'수정')),
+        h('div',{class:'io'},
+          h('div',null,h('b',null,'받는 것'),r.input||'–',r.from&&h('div',{class:'via'},'← '+r.from)),
+          h('div',null,h('b',null,'내보내는 것'),r.output||'–',r.to&&h('div',{class:'via'},'→ '+r.to))))) : h('p',{class:'note'},'이 단계에 연결한 모듈이 없어요.')));
+  }));
+}
+function gantt(run){
+  const logs = rows('execlogs',r=>r.run===run&&typeof r.start==='number'&&typeof r.end==='number'&&!Number.isNaN(r.start+r.end));
+  if (!logs.length) return h('div',{class:'card state'},'이 실행에는 수행 기록이 없어요. ‘데이터’ 화면의 실행 로그에 구간을 추가하거나, Python으로 실행 결과를 올리면 여기에 그려져요.');
+  const cs = logs[0].case || String(run).split(' ')[0];
+  const evs = rows('events',r=>r.case===cs&&typeof r.tick==='number');
+  const min = Math.min(...logs.map(r=>r.start),...evs.map(e=>e.tick)), max = Math.max(...logs.map(r=>r.end)), n = Math.max(1,max-min);
+  const robots = [...new Set(logs.map(r=>r.robot))].sort();
+  const col = t => t-min+2, byTick = {};
+  evs.forEach(e => (byTick[e.tick] ||= []).push(e.kind));
+  return h('div',{class:'card'},
+    h('div',{class:'scroll'}, h('div',{class:'gantt',role:'img','aria-label':`${run} 타임라인. `+logs.filter(r=>r.phase==='WELD').map(r=>`${r.job} ${r.robot} 용접 ${r.start}부터 ${r.end}`).join(', '),
+        style:`grid-template-columns:3rem repeat(${n},minmax(2.2rem,1fr));min-width:${3+n*2.2}rem`},
+      Object.entries(byTick).map(([t,ks])=>h('div',{class:'ev',style:`grid-row:1;grid-column:${col(+t)}/-1`},ks.join(' · '))),
+      robots.map((rb,i)=>[h('div',{class:'g-lab',style:`grid-row:${i+2};grid-column:1`},rb),
+        logs.filter(r=>r.robot===rb&&r.end>r.start).map(r=>h('div',{class:'bar '+r.phase,title:`${r.job} ${r.phase} [${r.start}, ${r.end})`,style:`grid-row:${i+2};grid-column:${col(r.start)}/${col(r.end)}`},r.phase==='MOVE'?'':r.job))]),
+      Array.from({length:n},(_,j)=>h('div',{class:'tick',style:`grid-row:${robots.length+2};grid-column:${j+2}`},min+j)))),
+    h('div',{class:'legend'}, h('span',null,h('span',{class:'bar MOVE'}),'이동'), h('span',null,h('span',{class:'bar SETUP'}),'준비'), h('span',null,h('span',{class:'bar WELD'}),'용접')));
+}
+function viewFlow(){
+  const runs = [...new Set([...rows('execlogs'),...rows('traces')].map(r=>r.run).filter(Boolean))].sort();
+  if (!runs.includes(S.run)) S.run = runs.find(r=>/LLM/.test(r)) || runs[0] || null;
+  return [runs.length>1 && h('div',{class:'tabs',role:'group','aria-label':'실행 선택'}, runs.map(r=>h('button',{class:'btn',type:'button','aria-pressed':String(r===S.run),onclick:()=>{S.run=r;render();}},r))),
+    panel('timeline','타임라인','로봇별로 실제 수행한 구간이에요. 빨간 글씨는 그때 들어온 사건이에요. 1 tick은 가상의 시간 단위라 초·분으로 바꾸지 않아요.',{},()=>S.run ? gantt(S.run) : h('div',{class:'card state'},'아직 실행 기록이 없어요.')),
+    section('traces','단계별 기록','고른 실행에서 무슨 일이 있었는지 시간순으로 보여 줘요. Python으로 올린 실행은 여기 기록이 자동으로 생기지 않아요.','traces',{filter:r=>r.run===S.run,defaults:{run:S.run}}),
+    section('stages','모듈별 입력과 출력','보고가 들어와 실행될 때까지 어느 모듈이 무엇을 받아 무엇을 넘기는지 정리했어요. 에이전트는 조회와 제안만 하고, 상태는 코드와 DB가 바꿔요.','stages',{open:false,body:pipeline})];
+}
+function viewData(){
+  const k = S.dataTab, help = {jobs:'처리시간·납기·가중치는 모두 tick 기준이에요.',precedences:'뒤 작업은 앞 작업이 실제로 끝난 뒤에만 시작해요. 복구됐다고 끝난 건 아니에요.',events:'시뮬레이터가 정해진 시점에만 알려 주는 외부 입력이에요.',execlogs:'execution.csv에 기록된 실제 수행 구간이에요. Python으로 올린 실행도 여기에 함께 보여요.'};
+  return [h('div',{class:'tabs',role:'group','aria-label':'데이터 종류'}, VIEW_KINDS.data.map(t=>h('button',{class:'btn',type:'button','aria-pressed':String(t===k),onclick:()=>{S.dataTab=t;render();}},KINDS[t].name))),
+    section('data-'+k, KINDS[k].name, help[k], k)];
+}
+function viewExperiments(){
+  const na = () => h('span',{class:'na'},'미측정');
+  const num = k => r => r[k]==null ? na() : r[k];
+  const cols = ['scenario',
+    {label:'실행',keys:['run'],render:r=>[r.run||'–', r._auto&&' ', r._auto&&chip('업로드')]},
+    {label:'작업 재개시간',keys:['resume'],cls:'num',render:num('resume')},
+    {label:'무개입 재개율',keys:['autoOk','autoTotal'],cls:'num',render:r=>r.autoOk==null||!r.autoTotal ? na() : [h('span',{class:'meter'+(r.autoOk<r.autoTotal?' low':'')},h('i',{style:`width:${100*r.autoOk/r.autoTotal}%`})),`${r.autoOk}/${r.autoTotal}`]},
+    {label:'가중 납기 지연',keys:['tardiness'],cls:'num',render:num('tardiness')},
+    {label:'보고 정답 수',keys:['reportOk','reportTotal'],cls:'num',render:r=>r.reportOk==null||r.reportTotal==null ? na() : `${r.reportOk}/${r.reportTotal}`},
+    {label:'제약 누락/과잉',keys:['missing','excess'],cls:'num',render:r=>r.missing==null&&r.excess==null ? na() : `${r.missing??'–'}/${r.excess??'–'}`},
+    'accepted'];
+  return [section('results','시나리오별 결과','독립 평가(evaluation.json)와 실행 기록에서 옮긴 값이에요. ‘업로드’ 표시는 Python으로 올린 실행이에요. 재지 않은 값은 0이 아니라 ‘미측정’으로 둬요. 무개입 재개율은 사람 손을 거치지 않고 바르게 처리한 사건의 비율이에요.'
+      +(!rows('results',r=>r.agent==='역할 분리').length ? ' 역할 분리 구조로 돌린 결과는 아직 없어서, 지금 값은 개발 단계 확인용이에요.' : ''),'results',{cols}),
+    section('solvercmp','CP-SAT · Gurobi 비교','기준별로 두 솔버에서 확인한 내용이에요.'+(!rows('results',r=>r.solver==='Gurobi').length ? ' Gurobi로는 아직 실행해 보지 않았어요.' : ''),'solvercmp',{open:false})];
+}
+function viewEvidence(){
+  const undecided = r => r.status==='미정'||r.status==='보류';
+  return [section('dec-open','아직 못 정한 결정','정해지기 전까지는 관련 수치를 확정값처럼 쓰지 않아요.','decisions',{filter:undecided,defaults:{status:'미정'}}),
+    section('sources','자료와 버전','어떤 자료가 지금 기준이고 어떤 게 예전 초안인지 구분해요. 내용이 서로 다르면 ‘현재 기준’을 따라요.','sources'),
+    section('dec-done','정한 결정',null,'decisions',{filter:r=>!undecided(r),defaults:{status:'채택'},open:false}),
+    section('claims','사실과 가정','검은 칩은 확인된 사실, 점선 칩은 현장에서 잰 값이 아닌 가정이에요.','claims',{open:false})];
+}
+function viewTracking(){
+  return [section('tasks','할 일','담당자별로 묶어 보여 줘요. 담당자를 비워 두면 ‘미배정’에 모여요.','tasks',{group:r=>r.owner||'미배정',done:r=>r.status==='완료',defaults:{status:'할 일'}}),
+    section('issues','GitHub 이슈','번호를 누르면 저장소의 이슈로 이동해요.','issues',{open:'auto',cols:['title',{label:'번호',keys:['number'],cls:'num',render:r=>r.number==null?'–':issueLink(r.number)},'state']}),
+    section('meetings','회의록','회의마다 결정한 것과 다음에 할 것을 남겨요.','meetings',{open:'auto'})];
+}
+// 로그인 전·데이터 없음 같은 상태 화면
+function gate(){
+  if (S.phase==='setup') return h('div',{class:'card gate'},h('h2',null,'설정이 필요해요'),
+    h('p',null,'이 화면에서 넣는 게 아니에요. 편집기로 board/index.html 파일을 열고, 위쪽 CONFIG의 clientId와 folderId를 채운 뒤 저장하고 다시 열어 주세요.'),
+    h('p',null,h('a',{href:REPO+'/blob/main/board/README.md',target:'_blank',rel:'noopener'},'설정 방법 보기')));
+  if (location.protocol==='file:') return h('div',{class:'card gate'},h('h2',null,'파일을 바로 열면 로그인할 수 없어요'),
+    h('p',null,'구글 로그인은 웹 주소에서만 돼요. 터미널에서 board 폴더로 가서 python3 -m http.server 8000 을 실행하고, http://localhost:8000 을 열어 주세요.'));
+  if (S.phase==='signin') return h('div',{class:'card gate'},h('h2',null,'팀 구글 계정으로 로그인해 주세요'),
+    h('p',null,'보드 데이터는 팀 드라이브 폴더에 있어요. 폴더를 공유받은 계정으로 로그인하면 볼 수 있어요.'),
+    h('button',{class:'btn pri',type:'button',onclick:signIn},'구글로 로그인'));
+  if (S.phase==='loading') return h('div',{class:'card state'},'드라이브에서 불러오는 중…');
+  if (S.phase==='init') return h('div',{class:'card gate'},h('h2',null,'드라이브 폴더가 비어 있어요'),
+    h('p',null,'보드 데이터(board.json)가 아직 없어요. 지금까지 정리한 시작 데이터를 폴더에 넣을까요? 이미 있는 파일은 건드리지 않아요.'),
+    h('button',{class:'btn pri',type:'button',onclick:e=>initBoard(e.currentTarget)},'시작 데이터 넣기'));
+  return null;
+}
+
+/* ── 렌더·라우팅 ── */
+const RENDER = {spec:viewSpec,flow:viewFlow,data:viewData,experiments:viewExperiments,evidence:viewEvidence,tracking:viewTracking};
+let raf = 0;
+function render(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(()=>{
+  const ready = S.phase==='ready';
+  $('#nav').hidden = !ready;
+  $('#nav').replaceChildren(...VIEWS.map(([k,l])=>h('a',{href:'#'+k,'aria-current':k===S.view?'page':null},l)));
+  $('#acct').replaceChildren(...[
+    S.synced&&h('span',null,'동기화 '+S.synced.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})),
+    S.token&&h('button',{class:'btn sm',type:'button',onclick:signOut},'로그아웃'),
+    h('a',{href:REPO,target:'_blank',rel:'noopener'},'GitHub')].filter(Boolean));
+  $('#main').replaceChildren(...[S.err&&h('div',{class:'banner',role:'alert'},S.err), gate() || RENDER[S.view]()].flat(3).filter(Boolean));
+}); }
+function route(){ const v = location.hash.slice(1); S.view = RENDER[v] ? v : 'spec'; render(); }
+
+/* ── 추가·수정·삭제 ── */
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,3500); }
+function openForm(kind, row, defaults){
+  const def = KINDS[kind], cur = row || defaults || {}, form = $('#form'), dlg = $('#dlg');
+  const err = h('p',{class:'err',role:'alert',hidden:true});
+  const say = t => { err.hidden=false; err.textContent=t; };
+  const input = f => {
+    const id='f-'+f.key, v=cur[f.key]??'';
+    if (f.type==='select') return h('select',{id}, h('option',{value:''},'선택 안 함'), f.opts.map(o=>h('option',{value:o,selected:o===v},o)));
+    if (f.type==='long') { const t=h('textarea',{id}); t.value=v; return t; }
+    return h('input',{id,type:f.type==='number'?'number':'text',step:'any',value:v,autocomplete:'off'});
+  };
+  const read = () => Object.fromEntries(def.fields.map(f=>{ const v=form.querySelector('#f-'+f.key).value.trim(); return [f.key, f.type==='number' ? (v===''?null:Number(v)) : v]; }));
+  const del = row && h('button',{class:'btn danger',type:'button',onclick:async e=>{
+    const b=e.currentTarget;
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent='정말 삭제'; say(`‘${rowName(kind,row)}’ 항목을 지우면 되돌릴 수 없어요. 지우려면 한 번 더 눌러 주세요.`); return; }
+    try { await save(kind, row._id, null); dlg.close(); toast('삭제했어요'); } catch(x){ if (x.message!=='auth') say(x.message); }
+  }},'삭제');
+  form.replaceChildren(
+    h('h2',{id:'dlg-t'}, `${def.name} ${row?'수정':'추가'}`),
+    h('div',{class:'grid2'}, def.fields.filter(f=>f.type!=='long').map(f=>h('div',{class:'fld'},h('label',{for:'f-'+f.key},f.label),input(f)))),
+    def.fields.filter(f=>f.type==='long').map(f=>h('div',{class:'fld'},h('label',{for:'f-'+f.key},f.label),input(f))),
+    err,
+    h('div',{class:'f-foot'}, del, h('span',{class:'sp'}), h('button',{class:'btn',type:'button',onclick:()=>dlg.close()},'닫기'), h('button',{class:'btn pri',type:'submit'}, row?'저장':'추가')));
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const data = read(), first = def.fields[0], btn = form.querySelector('.pri');
+    if (data[first.key]===''||data[first.key]==null) { say(`${josa(first.label,'을','를')} 입력해 주세요.`); form.querySelector('#f-'+first.key).focus(); return; }
+    btn.disabled = true;
+    try { await save(kind, row ? row._id : crypto.randomUUID(), data); dlg.close(); toast(row?'저장했어요':'추가했어요'); }
+    catch(x){ if (x.message!=='auth') say(x.message); }
+    finally { btn.disabled = false; }
+  };
+  dlg.showModal();
+}
+
+/* ── 시작 ── */
+if (!CONFIG.clientId || !CONFIG.folderId) S.phase = 'setup';
+addEventListener('hashchange', route);
+// 다른 사람의 수정과 새로 올라온 실행 결과를 30초마다 가져온다
+setInterval(()=>{ if (S.phase==='ready' && !document.hidden) sync().catch(fail); }, POLL_MS);
+document.addEventListener('visibilitychange', ()=>{ if (S.phase==='ready' && !document.hidden) sync().catch(fail); });
+route();
+</script>
+</body>
+</html>

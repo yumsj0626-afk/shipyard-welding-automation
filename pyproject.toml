@@ -13,6 +13,9 @@ dependencies = ["ortools==9.15.6755", "pydantic==2.14.3"]
 llm = [
     "openai==3.46.0",
 ]
+drive = [
+    "google-auth-oauthlib==1.5.0",
+]
 
 [dependency-groups]
 dev = ["pytest==9.2.0"]

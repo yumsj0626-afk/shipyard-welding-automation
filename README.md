@@ -150,6 +150,7 @@ src/shipyard/      프로그램 본체
 tests/             테스트와 실행 증거
 config/            개발 정책, LLM 설정 템플릿
 docs/              설계와 기록
+board/             팀 프로젝트 보드 (GitHub Pages + 구글 드라이브, 설정은 board/README.md)
 outputs/           실행 결과 (Git 제외)
 ```
 
