@@ -115,7 +115,7 @@
 2. ☐ **정답표 검토.** 8개 사례의 `oracle.json`·`truth.jsonl`을 팀이 검토하고 `review_status`를 고친다. 지금은 8개 모두 검토 전이다(D01–D04 `INDEPENDENT_AGENT_DRAFT_HUMAN_TEAM_REVIEW_PENDING`, V1·V2·V3·V6 `SAME_AGENT_DRAFT_HUMAN_REVIEW_PENDING`). 검토 결과 V6의 clarify가 허용 행동으로 바뀌면 그대로 반영한다.
 3. ☑ **X01 병합과 fake 검증.** 두 구성이 8개 사례 모두에서 fake 실행과 독립 채점을 통과한다(2026-12-09, `tests/test_x01_arms.py`, CLI `--report-mode fake --agent-arch split`).
 4. ☐ **프롬프트 동결.** 두 구성의 프롬프트를 같은 에이전트가 썼으므로 팀원이 한 번 읽고 버전을 고정한다.
-5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: 예비실험 `b0a49ac`(X01 템플릿 `config/llm-policy.x01.json` 추가, 2026-12-09). 관문 2·4가 끝나지 않은 상태에서 사용자 결정으로 예비실험만 진행했다. 본 실험의 동결 커밋은 관문 2·4를 마친 뒤 다시 적는다. 실행 전에 아래가 빈 출력이어야 하고, 한 단계 안의 manifest `source_sha256`이 모두 같아야 한다(`compare_arms.py`가 확인한다). 예비실험 뒤 고친 것이 있으면 동결 커밋을 새로 적는다.
+5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: 예비 1차 `b0a49ac`(X01 템플릿 `config/llm-policy.x01.json` 추가, 2026-12-09), 예비 2차 `5628936`(프롬프트 `report-v4`·`review-v2`·`split-verify-v2`·`split-coordinate-v2`, 폴더 `outputs/x01-pilot2-*`, 원장 `artifacts/llm-budget-x01-pilot2.sqlite3`). 관문 2·4가 끝나지 않은 상태에서 사용자 결정으로 예비실험만 진행했다. 본 실험의 동결 커밋은 관문 2·4를 마친 뒤 다시 적는다. 실행 전에 아래가 빈 출력이어야 하고, 한 단계 안의 manifest `source_sha256`이 모두 같아야 한다(`compare_arms.py`가 확인한다). 예비실험 뒤 고친 것이 있으면 동결 커밋을 새로 적는다.
 
    ```sh
    git diff --stat <동결 커밋> -- src evaluation data simulation config pyproject.toml uv.lock
