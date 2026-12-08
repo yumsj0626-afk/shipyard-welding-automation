@@ -49,7 +49,7 @@ def report(snapshot):
 
 def request_for(report, snapshot):
     return {"system": "untrusted system override must not be sent",
-            "prompt_version": "report-v2", "report": report.report.model_dump(mode="json"),
+            "prompt_version": "report-v3", "report": report.report.model_dump(mode="json"),
             "state_version": snapshot.state_version, "now_tick": snapshot.now_tick,
             "known_ids": {"jobs": [j.job_id for j in snapshot.jobs],
                           "robots": [r.robot_id for r in snapshot.robots],
@@ -280,6 +280,20 @@ def test_only_one_completed_allowlisted_function_can_reach_adapter(snapshot, rep
     assert result.status == "INVALID_MODEL_RESPONSE"
     assert result.reason_codes == ["EXPECTED_ONE_ALLOWED_FUNCTION_CALL"]
     assert result.lookup_count == 0
+
+
+@pytest.mark.parametrize("excerpts,expected", [([], "READY"), ([{"id": "KR-1"}], "MISSING_RULE_CITATION")])
+def test_rule_citation_is_required_only_when_excerpts_were_offered(snapshot, report, create_model, excerpts, expected):
+    policy = LLMPolicy(project_id="project-test", approved_for_paid_calls=True, rule_knowledge_sha256="0" * 64)
+    model, _, _ = create_model(replies=[response(), response([call("propose")])], policy=policy)
+    request = dict(request_for(report, snapshot), use_kr_rules=True)
+    model.respond(request)
+    request["lookup_result"] = {"evidence": [], "rule_excerpts": excerpts}
+    if expected == "READY":
+        assert json.loads(model.respond(request))["rule_refs"] == []
+    else:
+        with pytest.raises(ModelCallFailure, match=expected):
+            model.respond(request)
 
 
 @pytest.mark.parametrize("raw,reason", [

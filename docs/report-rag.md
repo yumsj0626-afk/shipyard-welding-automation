@@ -151,7 +151,7 @@ findstr SIMILAR_REPORTS outputs\D02-live\trace.jsonl
 
 - **현재 실행이 시작되기 전에 끝난 실행의 결과**(`run_finished_at < 현재 실행 started_at`). 자기 실행이나 이후 실행의 결과는 보이지 않는다.
 - 같은 `data_policy`.
-- **실패가 아닌 결과.** `run_termination`이 `FAILED`인 실행과, 모델이 판정하지 못한 보고(`adapter_status`가 `READY`·`NEEDS_CLARIFICATION`이 아닌 행, 예: `MODEL_TIMEOUT`)는 기록에는 남지만 검색하지 않는다.
+- **해결된 결과.** 기록은 모두 남기고 해결된 행만 검색한다. 처리 실패(`run_termination`이 `FAILED`이거나 `adapter_status`가 `READY`·`NEEDS_CLARIFICATION`이 아닌 행)와 미해결(`NEEDS_CLARIFICATION`, `event_outcome`이 `APPLIED`·`REPAIR_RECORDED`가 아닌 행, `run_termination`이 `COMPLETED`가 아닌 실행의 행)은 검색하지 않는다. 미해결은 틀린 판정이라는 뜻이 아니고, 채점 결과는 쓰지 않는다. 분류별 행 수는 `manifest.json`의 `history.retrieval.stored_by_resolution`에 남는다([기준](demo-plan.md#1-해결-사례만-다시-쓴다)).
 - 기본으로 **같은 `case_id`는 제외**한다. 같은 사례를 다시 돌릴 때 이전 결과가 정답처럼 새는 것을 막는다. 포함하려면 `--history-include-same-case`를 준다.
 
 벡터가 없는 행(예: fake 실행으로 기록된 행)은 처음 검색될 때 임베딩하고 캐시한다. 같은 본문은 한 번만 반환한다. Agent에 가는 항목은 `id`, `score`, `text`와 `outcome`(대상, 판정 사건, 인용 조항, 제한별 보류 기간, 작업 완료 여부, 실행 종료 상태)이다.

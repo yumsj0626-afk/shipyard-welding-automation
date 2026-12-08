@@ -18,6 +18,14 @@ from typing import Protocol
 
 MAX_REPORT_CHARS = 4000
 DEFAULT_TOP_K = 3
+# Every outcome is kept. Only RESOLVED ones are offered as examples: the model judged the report,
+# the evidence checks accepted the event, and the run finished without waiting for a person.
+# UNRESOLVED (handed to a person, evidence check not passed, run still waiting) is not a verdict
+# that the judgment was wrong. Scoring results are never used here.
+RESOLUTION = (
+    "CASE WHEN run_termination = 'FAILED' OR adapter_status NOT IN ('READY', 'NEEDS_CLARIFICATION') THEN 'FAILED' "
+    "WHEN run_termination != 'COMPLETED' OR adapter_status != 'READY' OR event_outcome IS NULL "
+    "OR event_outcome NOT IN ('APPLIED', 'REPAIR_RECORDED') THEN 'UNRESOLVED' ELSE 'RESOLVED' END")
 MAX_TOP_K = 5
 EMBED_BATCH = 32
 SCHEMA = """
@@ -184,8 +192,7 @@ class OutcomeStore:
             "adapter_status, event_kind, event_outcome, rule_refs_json, restrictions_json, job_completed "
             "FROM report_outcomes WHERE run_finished_at < ? AND data_policy = ? "
             "AND run_id IS NOT ? AND case_id IS NOT ? "
-            # Failed runs and reports the model never judged stay recorded but are not examples.
-            "AND run_termination != 'FAILED' AND adapter_status IN ('READY', 'NEEDS_CLARIFICATION') "
+            f"AND {RESOLUTION} = 'RESOLVED' "
             "ORDER BY run_finished_at DESC, outcome_id",
             (before, data_policy, exclude_run_id, exclude_case_id)).fetchall()
         result = []
@@ -225,6 +232,9 @@ class OutcomeStore:
     def count(self) -> int:
         return self._conn.execute("SELECT COUNT(*) FROM report_outcomes").fetchone()[0]
 
+    def resolution_counts(self) -> dict[str, int]:
+        return dict(self._conn.execute(f"SELECT {RESOLUTION}, COUNT(*) FROM report_outcomes GROUP BY 1 ORDER BY 1"))
+
 
 class HistoryRetriever:
     """Embedding search over outcomes finished before `before`.
@@ -243,11 +253,12 @@ class HistoryRetriever:
         self.exclude_run_id, self.exclude_case_id = exclude_run_id, exclude_case_id
         self.candidates = store.eligible(before=before, data_policy=data_policy,
                                          exclude_run_id=exclude_run_id, exclude_case_id=exclude_case_id)
+        self.stored = store.resolution_counts()
 
     def describe(self) -> dict:
         return {"store": self.store.path.name, "embedding_model": self.model, "top_k": self.top_k,
                 "cutoff": self.before, "excluded_case_id": self.exclude_case_id,
-                "eligible_outcomes": len(self.candidates)}
+                "eligible_outcomes": len(self.candidates), "stored_by_resolution": self.stored}
 
     def _vectors(self) -> dict[str, tuple[float, ...]]:
         ids = [row["id"] for row in self.candidates]
