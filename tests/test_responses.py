@@ -14,7 +14,7 @@ from pydantic import ValidationError
 openai = pytest.importorskip("openai", reason="install the llm extra for offline SDK tests")
 httpx2 = pytest.importorskip("httpx2")
 
-from shipyard import responses
+from shipyard import reports, responses
 from shipyard.case_files import case_input_files
 from shipyard.contracts import Delivery, Target, canonical, parse_json
 from shipyard.events import EVENT_OBSERVATION, apply_deliveries
@@ -30,8 +30,23 @@ TARGET = {"scope": "JOB", "job_id": "W17", "robot_id": None, "zone_id": None}
 def no_external_connections(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("Responses unit tests must not open a network socket")
-    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    original_connect = socket.socket.connect
+
+    def loopback_only(sock, address):
+        # Windows asyncio builds its self-pipe with a 127.0.0.1 socketpair; anything else stays blocked.
+        if isinstance(address, tuple) and address[0] in {"127.0.0.1", "::1", "localhost"}:
+            return original_connect(sock, address)
+        forbidden()
+    monkeypatch.setattr(socket.socket, "connect", loopback_only)
     monkeypatch.setattr(socket, "create_connection", forbidden)
+
+
+def test_network_guard_blocks_external_but_allows_loopback():
+    with socket.socket() as sock, pytest.raises(AssertionError):
+        sock.settimeout(1)
+        sock.connect(("192.0.2.1", 443))  # TEST-NET-1: never routable
+    with socket.create_server(("127.0.0.1", 0)) as server, socket.socket() as client:
+        client.connect(server.getsockname())
 
 
 @pytest.fixture
@@ -201,7 +216,9 @@ def test_function_schemas_are_strict_at_every_object_boundary():
         elif isinstance(value, list):
             for child in value:
                 visit(child)
-    for tool in responses.function_tools():
+    role_tools = [responses.function_tools(role=role, with_rules=rules)
+                  for role in reports.SPLIT_ROLES for rules in (False, True)]
+    for tool in [*responses.function_tools(), *(tool for tools in role_tools for tool in tools)]:
         assert tool["type"] == "function" and tool["strict"] is True
         visit(tool["parameters"])
 
@@ -439,16 +456,18 @@ def test_policy_project_cannot_charge_another_projects_ledger(tmp_path):
         ledger.close()
 
 
-def test_generation_attempt_cap_survives_provider_and_ledger_recreation(snapshot, report, tmp_path):
-    policy = LLMPolicy(project_id="project-test", approved_for_paid_calls=True)
+@pytest.mark.parametrize("cap", [2, 3])
+def test_generation_attempt_cap_survives_provider_and_ledger_recreation(snapshot, report, tmp_path, cap):
+    policy = LLMPolicy(project_id="project-test", approved_for_paid_calls=True,
+                       max_model_calls_per_report=cap, report_budget_micro_usd=5100)
     ledger_path = tmp_path / "persistent-attempts.sqlite3"
     request = request_for(report, snapshot)
-    for attempt in range(3):
-        ledger = BudgetLedger(ledger_path, policy.project_id, 5000, 50000, 100000)
+    for attempt in range(cap + 1):
+        ledger = BudgetLedger(ledger_path, policy.project_id, 5100, 50000, 100000)
         wire = MockWire([response([call("propose", args=arguments("propose", evidence_ids=[]))])])
         model = ResponsesReportModel(policy, ledger, allow_paid=True, client_factory=wire.client)
         try:
-            if attempt < 2:
+            if attempt < cap:
                 assert json.loads(model.respond(request))["action"] == "propose"
                 assert len(wire.requests) == 2
             else:
@@ -456,8 +475,8 @@ def test_generation_attempt_cap_survives_provider_and_ledger_recreation(snapshot
                     model.respond(request)
                 assert error.value.status == "MODEL_CALL_LIMIT"
                 assert not wire.requests
-            assert ledger.summary()["request_count"] == min(attempt + 1, 2)
-            assert ledger.summary()["committed_micro_usd"] == 45 * min(attempt + 1, 2)
+            assert ledger.summary()["request_count"] == min(attempt + 1, cap)
+            assert ledger.summary()["committed_micro_usd"] == 45 * min(attempt + 1, cap)
         finally:
             model.close()
             ledger.close()
@@ -468,7 +487,9 @@ def test_policy_rejects_budget_and_timeout_escape_hatches():
                    {"request_timeout_seconds": 16}, {"report_deadline_seconds": 46},
                    {"run_deadline_seconds": 181}, {"max_input_tokens": True},
                    {"report_budget_micro_usd": 0}, {"model": "unapproved-model"},
-                   {"base_url": "https://example.invalid"}):
+                   {"base_url": "https://example.invalid"},
+                   {"max_model_calls_per_report": 1}, {"max_model_calls_per_report": 4},
+                   {"max_model_calls_per_report": 3}):  # 3 full calls need 5100 > the default 5000
         with pytest.raises(ValidationError):
             LLMPolicy.model_validate(values)
 
@@ -561,3 +582,88 @@ def test_live_input_gate_requires_exact_approved_synthetic_bundle(tmp_path):
     (tmp_path / files[-1]).write_text("changed synthetic input")
     with pytest.raises(ValueError, match="DATA_POLICY_REJECTED"):
         responses.validate_live_inputs(tmp_path, policy, "D01")
+
+
+def x01_policy():
+    return LLMPolicy(project_id="project-test", approved_for_paid_calls=True,
+                     max_model_calls_per_report=3, report_budget_micro_usd=5100)
+
+
+INTERPRET_ARGS = canonical({"action": "interpret", "target": TARGET, "observation_kind": "FITUP_RESULT",
+                            "candidate_kind": "FITUP_FAILED", "unresolved": []})
+VERIFY_ARGS = canonical({"action": "verify", "supported": True, "evidence_ids": ["EV-fitup-W17"],
+                         "restriction_ids": [], "missing": []})
+
+
+def test_single_self_review_continues_the_conversation_with_its_proposal(snapshot, report, create_model):
+    model, wire, ledger = create_model(policy=x01_policy(),
+                                       replies=[response(), response([call("propose")]), response([call("propose")])])
+    result = interpret_report(report, snapshot, model, max_model_calls=3)
+    assert result.status == "READY" and result.model_calls == 3
+    second, third = [payload for stage, payload in wire.requests if stage == "GENERATION"][1:]
+    assert third["input"][:-1] == [*second["input"], call("propose")]
+    review = third["input"][-1]
+    assert review["type"] == "function_call_output" and review["call_id"] == "call-propose"
+    assert json.loads(review["output"])["proposal"]["kind"] == "FITUP_FAILED"
+    assert third["instructions"] == responses.SYSTEM_INSTRUCTION + reports.REVIEW_INSTRUCTION
+    assert {t["name"] for t in third["tools"]} == {"propose", "clarify"}
+    assert ledger.summary()["request_count"] == 3
+    with pytest.raises(ModelCallFailure, match="GENERATION_CALL_LIMIT"):
+        model.respond(result.trace[-1]["request"])
+    assert len(wire.requests) == 6
+
+
+class OneRule:
+    def for_report(self, text, kind):
+        return [{"id": "KR-1", "text": "excerpt"}]
+
+
+@pytest.mark.parametrize("arch", ["single", "split"])
+def test_only_the_used_proposal_must_cite_offered_rules(snapshot, report, create_model, arch):
+    policy = LLMPolicy(project_id="project-test", approved_for_paid_calls=True, max_model_calls_per_report=3,
+                       report_budget_micro_usd=5100, rule_knowledge_sha256="0" * 64)
+    cited = call("propose", args=arguments("propose", rule_refs=["KR-1"]))
+    verify = canonical({**json.loads(VERIFY_ARGS), "rule_refs": []})
+    # B3's first proposal and C's verify skip the citation; it is checked on the answer that is used.
+    first, second = ((response(), response([call("propose")])) if arch == "single" else
+                     (response([call("interpret", args=INTERPRET_ARGS)]), response([call("verify", args=verify)])))
+    for last, expected in ((cited, "READY"), (call("propose"), "MISSING_RULE_CITATION")):
+        model, _, _ = create_model(policy=policy, replies=[first, second, response([last])])
+        result = interpret_report(report, snapshot, model, rule_knowledge=OneRule(), architecture=arch,
+                                  max_model_calls=3)
+        assert (result.status if expected == "READY" else result.reason_codes) == (
+            expected if expected == "READY" else ["MISSING_RULE_CITATION"])
+        assert result.model_calls == 3
+
+
+def test_split_roles_are_single_shot_requests_with_their_own_text_and_tools(snapshot, report, create_model):
+    model, wire, ledger = create_model(policy=x01_policy(), replies=[
+        response([call("interpret", args=INTERPRET_ARGS)]), response([call("verify", args=VERIFY_ARGS)]),
+        response([call("propose")])])
+    result = interpret_report(report, snapshot, model, architecture="split", max_model_calls=3)
+    assert result.status == "READY" and result.model_calls == 3
+    payloads = [payload for stage, payload in wire.requests if stage == "GENERATION"]
+    assert [sorted(t["name"] for t in p["tools"]) for p in payloads] == [
+        ["clarify", "interpret"], ["verify"], ["clarify", "propose"]]
+    for payload, role in zip(payloads, reports.SPLIT_ROLES):
+        assert len(payload["input"]) == 1 and payload["input"][0]["role"] == "user"
+        assert payload["instructions"] == reports.role_instructions(role, with_rules=False, with_history=False)
+    verify_input, coordinate_input = (json.loads(p["input"][0]["content"]) for p in payloads[1:])
+    assert set(verify_input) == {"interpretation", "lookup_result"}
+    assert set(coordinate_input) == {"interpretation", "verification", "known_ids", "allowed_event_kinds"}
+    assert report.report.text not in canonical(payloads[1:])
+    assert ledger.summary()["request_count"] == 3
+
+
+def test_split_role_order_and_role_inputs_are_enforced_before_sending(snapshot, report, create_model):
+    model, wire, _ = create_model(policy=x01_policy(), replies=[response([call("interpret", args=INTERPRET_ARGS)])])
+    base = request_for(report, snapshot)
+    with pytest.raises(ModelCallFailure, match="ROLE_ORDER"):
+        model.respond(dict(base, role="verify"))
+    model.respond(dict(base, role="interpret"))
+    smuggled = dict(json.loads(INTERPRET_ARGS), report_id=report.report.report_id)
+    with pytest.raises(ModelCallFailure, match="MISSING_ROLE_INPUT"):
+        model.respond(dict(base, role="verify", interpretation=smuggled, lookup_result={"evidence": []}))
+    with pytest.raises(ModelCallFailure, match="ROLE_ORDER"):
+        model.respond(dict(base, lookup_result={"evidence": []}))
+    assert len(wire.requests) == 2

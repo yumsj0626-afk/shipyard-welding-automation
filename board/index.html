@@ -296,22 +296,40 @@ function startAnon(){
 /* ── 데이터 조회 ── */
 // 업로드된 실행 결과(runs/*.json)를 표 행으로 바꾼다. 여기서 만든 행은 읽기 전용이에요.
 const MODE = {structured:'정형 사건', fake:'fake 보고', responses:'실제 LLM'};
+const OBJ = {weighted_tardiness:'가중 납기 지연', robot_changes:'로봇 변경', weld_start_shift:'용접 시작 이동', sum_weld_end:'용접 종료 합'};
+const ids = a => a&&a.length ? a.join(', ') : '없음';
+// 보고 하나를 원문 → 근거·조항 → 판정 → 제한 → 재계획 → 재사용 기록 순의 ‘단계별 기록’ 행으로 펼친다. labels: run_id → 올린 실행 이름
+function reportTraces(p, labels){
+  const past = (p.similar||[]).map(s=>{ const [rid,...rest]=s.id.split(':'); return `${labels[rid]||rid.slice(0,8)}의 ${rest.join(':')} (유사도 ${s.score.toFixed(2)})`; });
+  return [
+    ['보고 해석', `“${p.text}”`, '도착', p.report_id],
+    ['근거 확인', `조회한 근거: ${ids(p.evidence_ids)} · 인용 조항: ${ids(p.rule_refs)}`, `근거 ${(p.evidence_ids||[]).length} · 조항 ${(p.rule_refs||[]).length}`, [...(p.evidence_ids||[]),...(p.rule_refs||[])].join(' ')],
+    ['근거 확인', `${p.event_kind ? p.event_kind+' 사건으로 판정했어요' : '사건으로 만들지 않았어요'} (해석 결과 ${p.status})`, p.event_outcome||p.status, p.report_id],
+    ['영향 작업 판단', `생긴 제한: ${ids(p.opened)} · 풀린 제한: ${ids(p.released)}`, `생성 ${(p.opened||[]).length} · 해제 ${(p.released||[]).length}`, [...(p.opened||[]),...(p.released||[])].join(' ')],
+    ['보류·대체 재배정', p.replan ? `tick ${p.replan.tick}에 다시 계획했어요. 목적값: ${Object.entries(p.replan.objectives).map(([k,v])=>`${OBJ[k]||k} ${v}`).join(' · ')||'계산하지 않음'}` : '이 보고 뒤에 다시 계획하지 않았어요.', p.replan ? (p.replan.applied===false ? `${p.replan.status} · 적용 안 됨(검사기 거절 등)` : p.replan.status) : '–', ''],
+    ['보고 해석', past.length ? `앞선 실행 기록을 참고했어요: ${past.join(', ')}` : '참고한 앞선 실행 기록이 없어요.', `${past.length}건 참고`, (p.similar||[]).map(s=>s.id).join(' ')]];
+}
 function runRows(kind){
   const out = [];
+  const labels = Object.fromEntries(Object.values(S.runs).filter(r=>r.data?.manifest?.run_id).map(r=>[r.data.manifest.run_id, r.data.label]));
   for (const [fid, {data:d}] of Object.entries(S.runs)) {
     if (!d || d.schema!=='shipyard-board-run/1') continue;
     const m = d.manifest||{}, ev = d.evaluation, sm = d.summary||{}, mode = m.report_mode||'structured';
     if (kind==='results') out.push({_id:'run:'+fid, _auto:true, scenario:m.case_id, run:d.label, date:(m.started_at||'').slice(0,10),
-      mode:MODE[mode]||mode, solver:'CP-SAT', agent:mode==='structured'?'없음(정형)':'보고 어댑터', resume:null,
+      mode:MODE[mode]||mode, solver:'CP-SAT', agent:mode==='structured'?'없음(정형)':m.report_adapter?.architecture==='split'?'역할 분리':m.report_adapter?.architecture==='single'?'단일 에이전트':'보고 어댑터', resume:null,
       autoOk:ev?.autonomous_correct_count??null, autoTotal:ev?.evaluated_event_count??null,
       tardiness:ev?.total_weighted_tardiness_completed_jobs??null,
       reportOk:ev?ev.events.filter(e=>e.correct_action).length:null, reportTotal:ev?ev.events.length:null,
       missing:null, excess:null, violations:ev?.executed_violation_count??null,
       accepted:ev?(ev.acceptance_passed?'통과':'실패'):'미채점', basis:'실행 기록',
-      note:`종료 상태 ${sm.termination||'–'}, 끝난 작업 ${(sm.completed_jobs||[]).length}개, 사람 확인 요청 ${sm.additional_human_requests??'–'}건. 재개시간은 지표 정의가 확정되지 않아 비워 뒀어요.`,
+      note:`종료 상태 ${sm.termination||'–'}, 끝난 작업 ${(sm.completed_jobs||[]).length}개, 사람 확인 요청 ${sm.additional_human_requests??'–'}건.`
+        +(d.history ? ` 참고할 수 있던 앞선 기록 ${d.history.eligible_outcomes??'–'}건, 이번 실행이 결과 DB에 남긴 기록 ${d.history.recorded_outcomes??'–'}건.` : '')
+        +' 재개시간은 지표 정의가 확정되지 않아 비워 뒀어요.',
       files:''});
     if (kind==='execlogs') (d.execution||[]).forEach((r,i)=>out.push({_id:`run:${fid}:${i}`, _auto:true, run:d.label, case:m.case_id,
       job:r.job_id, robot:r.robot_id, phase:r.phase, start:Number(r.start_tick), end:Number(r.end_tick), zone:r.zone_id||r.to_zone_id}));
+    if (kind==='traces') (d.reports||[]).forEach((p,i)=>reportTraces(p,labels).forEach(([stage,what,result,ref],k)=>
+      out.push({_id:`run:${fid}:r${i}:${k}`, _auto:true, run:d.label, tick:p.tick, order:i*6+k+1, stage, what, result, ref})));
   }
   return out;
 }
@@ -436,7 +454,7 @@ function viewFlow(){
   if (!runs.includes(S.run)) S.run = runs.find(r=>/LLM/.test(r)) || runs[0] || null;
   return [runs.length>1 && h('div',{class:'tabs',role:'group','aria-label':'실행 선택'}, runs.map(r=>h('button',{class:'btn',type:'button','aria-pressed':String(r===S.run),onclick:()=>{S.run=r;render();}},r))),
     panel('timeline','타임라인','로봇별로 실제 수행한 구간이에요. 빨간 글씨는 그때 들어온 사건이에요. 1 tick은 가상의 시간 단위라 초·분으로 바꾸지 않아요.',{},()=>S.run ? gantt(S.run) : h('div',{class:'card state'},'아직 실행 기록이 없어요.')),
-    section('traces','단계별 기록','고른 실행에서 무슨 일이 있었는지 시간순으로 보여 줘요. Python으로 올린 실행은 여기 기록이 자동으로 생기지 않아요.','traces',{filter:r=>r.run===S.run,defaults:{run:S.run}}),
+    section('traces','단계별 기록','고른 실행에서 무슨 일이 있었는지 시간순으로 보여 줘요. Python으로 올린 실행은 보고마다 원문 → 근거·조항 → 판정 → 제한 → 재계획 → 앞선 기록 참고 순으로 자동으로 채워지고, 여기서 고칠 수 없어요. 이 기록이 생기기 전에 올린 실행에는 나오지 않아요.','traces',{filter:r=>r.run===S.run,defaults:{run:S.run}}),
     section('stages','모듈별 입력과 출력','보고가 들어와 실행될 때까지 어느 모듈이 무엇을 받아 무엇을 넘기는지 정리했어요. 에이전트는 조회와 제안만 하고, 상태는 코드와 DB가 바꿔요.','stages',{open:false,body:pipeline})];
 }
 function viewData(){

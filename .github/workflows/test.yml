@@ -1,0 +1,29 @@
+# 무료 테스트만 돌린다: 유료 LLM 실행, 드라이브 업로드, 비밀값은 쓰지 않는다.
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"  # 테스트가 encoding 없이 한글 UTF-8 파일을 읽어, Windows 기본 인코딩(cp1252)에서는 깨진다
+
+jobs:
+  pytest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+      - run: uv sync --locked --extra llm --extra drive
+      - run: uv run --locked pytest -q
+      - name: D01 실행 → 독립 채점 (보드 업로드 없음)
+        run: uv run --locked python -m shipyard experiment --case D01 --output outputs/ci-D01 --no-upload

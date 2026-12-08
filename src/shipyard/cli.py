@@ -24,7 +24,7 @@ from .report_retrieval import DEFAULT_CHAT_MODEL, DEFAULT_EMBED_MODEL, OpenAIRep
 from .rule_knowledge import RuleKnowledge, open_semantic_index
 from .simulator import Simulator
 from .reports import (FakeReportModel, FakeReportRecord, ReportDelivery, ReportInput,
-                      MAX_MODEL_CALLS, MAX_LOOKUPS, PROMPT_VERSION)
+                      MAX_MODEL_CALLS, SPLIT_ROLES, adapter_description, split_fake_script, validate_arm)
 
 ROOT = Path(__file__).resolve().parents[2]
 # Every development case is synthetic; stored outcomes carry this marker and
@@ -38,6 +38,10 @@ def default_history_path(root: Path) -> Path:
 
 DEFAULT_RULES = Path("references-local") / "kr-2026-part2-rules.jsonl"
 DEFAULT_RULE_EMBED_MODEL = "text-embedding-3-large"
+
+
+def default_ledger_path(root: Path) -> Path:
+    return root / "artifacts" / "llm-budget.sqlite3"
 
 
 def default_rule_embeddings(root: Path) -> Path:
@@ -106,9 +110,17 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
              rules_path: Path | None = None, history_path: Path | None = None,
              include_same_case: bool = False, rule_topics_path: Path | None = None,
              embed_model: str = DEFAULT_EMBED_MODEL, top_k: int = DEFAULT_TOP_K,
-             rule_search: str = "hybrid", rule_embed_model: str = DEFAULT_RULE_EMBED_MODEL) -> dict:
+             rule_search: str = "hybrid", rule_embed_model: str = DEFAULT_RULE_EMBED_MODEL,
+             agent_arch: str = "single", max_model_calls: int | None = None,
+             ledger_path: Path | None = None) -> dict:
+    """max_model_calls: the approved policy sets it in responses mode. In fake mode it defaults to
+    2 for single (no self-review) and 3 for split; tests pass 3 to script the single self-review."""
     if report_mode not in {"structured", "fake", "responses"}:
         raise ValueError("unknown report mode")
+    if report_mode == "structured" and (agent_arch != "single" or max_model_calls is not None):
+        raise ValueError("--agent-arch is available with --report-mode fake or responses")
+    if ledger_path is not None and report_mode != "responses":
+        raise ValueError("--llm-ledger is available with --report-mode responses")
     if rule_search not in {"keyword", "hybrid"}:
         raise ValueError("unknown rule search mode")
     input_files = case_input_files(case, include_reports=report_mode != "structured")
@@ -131,6 +143,9 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
         if not allow_paid or not llm_policy.approved_for_paid_calls:
             raise ValueError("PAID_CALLS_NOT_APPROVED")
         validate_live_inputs(root,llm_policy,case)
+        if max_model_calls not in {None, llm_policy.max_model_calls_per_report}:
+            raise ValueError("DATA_POLICY_REJECTED: model calls per report differ from the approved policy")
+        max_model_calls = llm_policy.max_model_calls_per_report
         if rule_knowledge is not None and rule_knowledge.sha256 != llm_policy.rule_knowledge_sha256:
             raise ValueError("DATA_POLICY_REJECTED: Korean Register rule excerpts hash is not approved")
         credentials = credential_status(llm_policy, dotenv_path=root / ".env")
@@ -150,6 +165,10 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
             # The approved rule hash covers the whole extraction, which is what gets embedded.
             rule_knowledge.semantic = open_semantic_index(embedding_client, rule_embed_model,
                                                           default_rule_embeddings(root))
+    if report_mode != "structured":
+        if max_model_calls is None:
+            max_model_calls = len(SPLIT_ROLES) if agent_arch == "split" else MAX_MODEL_CALLS
+        validate_arm(agent_arch, max_model_calls)
     run_id=str(uuid4())
     policy=Policy.model_validate(parse_json((root/'config/dev-policy.json').read_text(encoding='utf-8')))
     snapshot=load_public_case(root,case,run_id)
@@ -178,7 +197,7 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
                     data_policy=DEV_DATA_POLICY, exclude_run_id=run_id,
                     exclude_case_id=None if include_same_case else case, top_k=top_k)
         if llm_policy:
-            ledger = BudgetLedger(root/'artifacts/llm-budget.sqlite3',llm_policy.project_id,
+            ledger = BudgetLedger(ledger_path or default_ledger_path(root),llm_policy.project_id,
                 llm_policy.report_budget_micro_usd,llm_policy.run_budget_micro_usd,llm_policy.project_budget_micro_usd)
             live_model = ResponsesReportModel(llm_policy,ledger,allow_paid=allow_paid,dotenv_path=root / ".env")
     except Exception:
@@ -206,10 +225,13 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
                 received_tick=batch.tick,text=record.text,target_hint=record.target_hint),
                 published_evidence=delivery.published_evidence))
             if live_model is None:
-                scripts[record.report_id] = record.responses
+                # Case files hold single-agent scripts; the split roles replay them as three steps.
+                split = agent_arch == "split" and len(record.responses) == 2
+                scripts[record.report_id] = split_fake_script(record.responses) if split else record.responses
         return controller.handle_report_batch(batch.tick,batch.observations,reports,
                                              live_model or FakeReportModel(scripts),
-                                             rule_knowledge=rule_knowledge, history=retriever)
+                                             rule_knowledge=rule_knowledge, history=retriever,
+                                             architecture=agent_arch, max_model_calls=max_model_calls)
     for progress in snapshot.execution_progress:
         phase=progress.current_phase
         if phase:
@@ -286,6 +308,11 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
                 store.close()
         command=['uv','run','--locked',*(['--extra','llm'] if llm_policy else []),'python','-m','shipyard',
                  'run','--case',case,'--output',str(output),'--report-mode',report_mode]
+        adapter = adapter_description(agent_arch, max_model_calls) if report_mode != 'structured' else None
+        if adapter and 'architecture' in adapter:
+            command += ['--agent-arch', agent_arch]
+        if ledger_path is not None:
+            command += ['--llm-ledger', str(ledger_path)]
         if llm_policy:
             command += ['--llm-policy',str(llm_policy_path),'--allow-paid']
         if rules_path is not None:
@@ -302,7 +329,7 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
             'source_sha256':source_hash(root),'python':platform.python_version(),'platform':platform.platform(),'cpu':platform.machine(),
             'sqlite':sqlite3.sqlite_version,'packages':{p:importlib.metadata.version(p) for p in ['ortools','pydantic']},
             'policy':policy.model_dump(),'inputs':{name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in input_files},
-            'report_mode':report_mode,'report_adapter':{'prompt_version':PROMPT_VERSION,'max_model_calls':MAX_MODEL_CALLS,'max_lookups':MAX_LOOKUPS} if report_mode!='structured' else None,
+            'report_mode':report_mode,'report_adapter':adapter,
             'command':shlex.join(command),'argv':sys.argv,'unit':'abstract_tick'}
         if rule_knowledge is not None:
             manifest['rule_knowledge'] = {'file': rules_path.name, 'topics_file': rule_knowledge.topics_file,
@@ -323,8 +350,9 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
 
 
 def rag_options(args) -> dict:
-    """선급 조항·앞선 결과 검색 옵션. run과 experiment가 같은 값을 run_case에 넘긴다."""
-    return dict(rules_path=args.rules, history_path=args.history,
+    """선급 조항·앞선 결과 검색과 에이전트 구조·원장 옵션. run과 experiment가 같은 값을 run_case에 넘긴다."""
+    return dict(agent_arch=args.agent_arch, ledger_path=args.llm_ledger,
+                rules_path=args.rules, history_path=args.history,
                 include_same_case=args.history_include_same_case, rule_topics_path=args.rule_topics,
                 embed_model=args.embed_model, top_k=args.top_k, rule_search=args.rule_search,
                 rule_embed_model=args.rule_embed_model)
@@ -401,6 +429,7 @@ def run_live_case(args, root: Path) -> int:
         include_same_case=args.history_include_same_case, rule_topics_path=args.rule_topics,
         rules_path=args.rules or root / DEFAULT_RULES,
         rule_search=args.rule_search, rule_embed_model=args.rule_embed_model,
+        agent_arch=args.agent_arch, ledger_path=args.llm_ledger,
     )
     print(json.dumps({"run_dir": str(output), **summary}, ensure_ascii=False, indent=2), flush=True)
     result = 1 if summary.get("termination") == "FAILED" else 0
@@ -437,6 +466,11 @@ def main(argv=None):
                            help='also retrieve earlier outcomes of the same case ID')
     case_args.add_argument('--embed-model', default=DEFAULT_EMBED_MODEL)
     case_args.add_argument('--top-k', type=int, default=DEFAULT_TOP_K)
+    case_args.add_argument('--agent-arch', choices=['single', 'split'], default='single',
+                           help='보고 해석 구조. single: 모델 하나(정책의 보고당 호출 상한이 3이면 3회차에 자기 검토), '
+                                'split: 해석·근거 검증·조율 역할을 한 번씩 (호출 3회)')
+    case_args.add_argument('--llm-ledger', type=Path,
+                           help='responses 모드의 예산 원장 SQLite 경로 (기본: artifacts/llm-budget.sqlite3)')
     mode_args=argparse.ArgumentParser(add_help=False)
     mode_args.add_argument('--output',type=Path,required=True)
     mode_args.add_argument('--report-mode',choices=['structured','fake','responses'],default='structured')

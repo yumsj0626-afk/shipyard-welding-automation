@@ -13,6 +13,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .history import outcomes_from_trace
+
 SCOPES = ['https://www.googleapis.com/auth/drive']
 API = 'https://www.googleapis.com/drive/v3/files'
 UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
@@ -20,8 +22,35 @@ FOLDER_TYPE = 'application/vnd.google-apps.folder'
 ALL_DRIVES = {'supportsAllDrives': 'true', 'includeItemsFromAllDrives': 'true'}
 # 드라이브 검색식에 그대로 들어가므로 따옴표·공백이 없는 이름만 받는다
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}')
-# 실행 기록을 넘어서는 값(로컬 정책·패키지 목록·LLM 사용량)은 올리지 않는다
-MANIFEST_KEYS = ('case_id', 'run_id', 'report_mode', 'started_at', 'finished_at', 'source_sha256', 'command')
+# 실행 기록을 넘어서는 값(로컬 정책·패키지 목록·LLM 비용·토큰)과 로컬 절대 경로가 든 값(command·argv)은 올리지 않는다.
+# report_adapter는 에이전트 구조·프롬프트 버전·호출 상한뿐이라 올린다(X01 팔 구분).
+MANIFEST_KEYS = ('case_id', 'run_id', 'report_mode', 'started_at', 'finished_at', 'source_sha256', 'report_adapter')
+
+
+def report_steps(trace: list[dict]) -> list[dict]:
+    """보고마다 원문 → 조회한 근거·인용 조항 ID → 판정 → 제한 → 직후 재계획 → 유사 사례를 한 행으로 줄인다.
+    조항 본문·모델 요청과 응답·사용량은 넣지 않는다."""
+    results = [row for row in trace if row['stage'] == 'REPORT_RESULT']
+    plans = [row for row in trace if row['stage'] == 'PLAN']
+    applied = {row['data']['plan_id'] for row in trace if row['stage'] == 'APPLY' and row.get('outcome') == 'APPLIED'}
+    steps = []
+    for row, outcome in zip(results, outcomes_from_trace(trace, {'jobs': []})):
+        adapter = row['data']['trace']
+        plan = next((p for p in plans if p['seq'] > row['seq']), None)
+        solver = plan['data']['plan']['solver_result'] if plan else None
+        steps.append({
+            'report_id': outcome['report_id'], 'tick': outcome['received_tick'], 'text': outcome['text'],
+            'status': outcome['adapter_status'], 'event_kind': outcome['event_kind'], 'event_outcome': outcome['event_outcome'],
+            'evidence_ids': [i for s in adapter if s['step'] == 'LOOKUP' for i in s.get('evidence_ids', [])],
+            'rule_refs': outcome['rule_refs'],
+            'opened': [r['restriction_id'] for r in outcome['restrictions'] if r['opened_by_this_report']],
+            'released': [r['restriction_id'] for r in outcome['restrictions'] if r['released_by_this_report']],
+            'replan': solver and {'tick': plan['tick'], 'status': plan['outcome'],
+                                  'applied': plan['data']['plan']['plan_id'] in applied,
+                                  'objectives': {s['name']: s['objective'] for s in solver['stages']}},
+            'similar': [{'id': m['id'], 'score': m['score']} for s in adapter if s['step'] == 'SIMILAR_REPORTS' for m in s['matches']],
+        })
+    return steps
 
 
 def build_run_payload(run_dir: Path, label: str) -> dict:
@@ -29,15 +58,29 @@ def build_run_payload(run_dir: Path, label: str) -> dict:
     manifest = read('manifest.json')
     with (run_dir / 'execution.csv').open(encoding='utf-8', newline='') as file:
         execution = list(csv.DictReader(file))
-    return {
+    evaluation = read('evaluation.json') if (run_dir / 'evaluation.json').exists() else None
+    if evaluation:
+        evaluation.pop('evaluation_provenance', None)  # 채점 명령과 입력 파일의 로컬 절대 경로
+    trace = (run_dir / 'trace.jsonl').read_text(encoding='utf-8').splitlines() if (run_dir / 'trace.jsonl').exists() else []
+    history = manifest.get('history')
+    retrieval = (history or {}).get('retrieval') or {}
+    payload = {
         'schema': 'shipyard-board-run/1',
         'label': label,
         'uploaded_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'manifest': {key: manifest.get(key) for key in MANIFEST_KEYS},
         'summary': read('summary.json'),
-        'evaluation': read('evaluation.json') if (run_dir / 'evaluation.json').exists() else None,
+        'evaluation': evaluation,
         'execution': execution,
+        'reports': report_steps([json.loads(line) for line in trace if line.strip()]),
+        'history': history and {'recorded_outcomes': history.get('recorded_outcomes'),
+                                'eligible_outcomes': retrieval.get('eligible_outcomes'),
+                                'stored_by_resolution': retrieval.get('stored_by_resolution')},
     }
+    # 위에서 고른 값에 로컬 경로가 섞여 들어와도 공개될 수 있는 보드로는 보내지 않는다
+    if len(str(Path.home())) > 1 and json.dumps(str(Path.home()), ensure_ascii=False)[1:-1] in json.dumps(payload, ensure_ascii=False):
+        raise ValueError('올릴 내용에 이 컴퓨터의 홈 경로가 들어 있어 올리지 않아요. drive.build_run_payload에서 그 값을 빼 주세요.')
+    return payload
 
 
 def default_folder(root: Path) -> str | None:
