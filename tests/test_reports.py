@@ -96,7 +96,10 @@ def test_rule_lookup_and_citations_require_returned_excerpts(tmp_path, snapshot,
     result = interpret_report(report, snapshot, model, rule_knowledge=knowledge)
     assert result.status == "READY"
     # The agent looked up FITUP_RESULT, so the FITUP topic query selects the excerpts.
-    assert sorted(row["id"] for row in model.requests[1]["lookup_result"]["rule_excerpts"]) == sorted(FITUP_IDS)
+    shown = model.requests[1]["lookup_result"]["rule_excerpts"]
+    assert [row["ref"] for row in shown] == [f"K{n}" for n in range(1, len(FITUP_IDS) + 1)]
+    lookup_step = next(step for step in result.trace if step["step"] == "LOOKUP")
+    assert sorted(lookup_step["rule_refs"]) == sorted(FITUP_IDS)
     assert result.trace[-1] == {"step": "RULE_CITATIONS", "rule_refs": [valid]}
     assert result.delivery.event.evidence_ids == ["EV-fitup-W17"]
 
@@ -104,6 +107,26 @@ def test_rule_lookup_and_citations_require_returned_excerpts(tmp_path, snapshot,
     result = interpret_report(report, snapshot, model, rule_knowledge=knowledge)
     assert result.reason_codes == ["UNGROUNDED_RULE_REFERENCE"]
     assert result.delivery.event.kind == "IDENTITY_UNCERTAIN"
+
+
+def test_rule_refs_cite_short_labels_and_record_original_ids(tmp_path, snapshot, report):
+    """2026-12-10 live regression: KR-2026-2-2-304-1 was copied as KR-2026-2-304-1."""
+    path, topics = write_rules(tmp_path)
+    knowledge = RuleKnowledge(path, topics)
+    model = model_for(report, lookup(), propose(rule_refs=["K2", "K1"]))
+    result = interpret_report(report, snapshot, model, rule_knowledge=knowledge)
+    shown = model.requests[1]["lookup_result"]["rule_excerpts"]
+    assert not any("id" in row for row in shown)
+    assert not any(rule_id in canonical(model.requests) for rule_id in FITUP_IDS)
+    labels = next(step for step in result.trace if step["step"] == "LOOKUP")["rule_labels"]
+    assert result.status == "READY"
+    assert result.trace[-1] == {"step": "RULE_CITATIONS", "rule_refs": [labels["K2"], labels["K1"]]}
+
+    miscopied = labels["K1"].replace("-2-2-", "-2-", 1)
+    for refs in (["K99"], [miscopied], ["K1", labels["K1"]]):
+        model = model_for(report, lookup(), propose(rule_refs=refs))
+        result = interpret_report(report, snapshot, model, rule_knowledge=knowledge)
+        assert result.reason_codes == ["UNGROUNDED_RULE_REFERENCE"], refs
 
 
 def test_lookup_hides_internal_rule_labels_and_rule_refs_stay_excerpt_only(tmp_path, snapshot, report):

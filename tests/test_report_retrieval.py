@@ -293,7 +293,9 @@ def test_responses_run_receives_earlier_outcomes_and_records_its_own(tmp_path, m
             after_lookup = state["calls"] > 1
             if after_lookup:
                 lookup = json.loads(payload["input"][-1]["output"])
-                assert sorted(row["id"] for row in lookup["rule_excerpts"]) == sorted(FITUP_IDS)
+                # The model sees short labels, never the long rule IDs it used to miscopy.
+                assert [row["ref"] for row in lookup["rule_excerpts"]] == [f"K{n}" for n in range(1, len(FITUP_IDS) + 1)]
+                assert not any("id" in row for row in lookup["rule_excerpts"])
                 proposal = next(tool for tool in payload["tools"] if tool["name"] == "propose")
                 assert "rule_refs" in proposal["parameters"]["required"]
             else:
@@ -302,6 +304,7 @@ def test_responses_run_receives_earlier_outcomes_and_records_its_own(tmp_path, m
             seen.append((report.report_id, after_lookup))
             reply = json.loads(templates[report.report_id][int(after_lookup)])
             if after_lookup:
+                # An exact original ID (as shown in similar_reports) still resolves to itself.
                 reply["rule_refs"] = [FITUP_IDS[0]]
             return json.dumps(reply)
 
