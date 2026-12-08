@@ -14,7 +14,7 @@ PoC 시연 뒤 사용자가 보드의 확장 후보를 다시 열었다. 후보�
 | X03 평가 설정 | 사례 8개 사전 등록, 결과 DB 끔, 예비 3회·본 30회, 실행 순서, 오류 처리, 예산(약 $2.75, 최악 $6.7), 실행 전 관문을 한 장에 정리. [초안](x03-eval-settings.md) | — | 팀 확인(☐ 항목), 정답표 8개 검토, 프롬프트 동결 |
 | X05 EDD 비교 | `evaluation/edd_compare.py`. D01 t=0 스냅샷의 수치를 흔든 204개에서 EDD·ATC와 CP-SAT 비교. [결과](x05-edd.md) | 계획 612개가 모두 검사기를 통과했다. 원래 D01–D04는 차이 0이고, 빡빡한 범위에서는 EDD가 100개 중 62개에서 가중 지연이 더 컸다 | 정적 비교라 재계획 효과는 보여 주지 않는다 |
 | X07 보드 기록 | 업로드에 보고별 처리 기록(원문, 근거·조항 ID, 판정, 제한, 재계획, 재사용 기록)을 넣고 보드 '단계별 기록'에 표시. 업로드의 로컬 절대 경로를 없앰 | `tests/test_drive.py` | 이미 올린 시연 실행은 새 형식으로 다시 올려야 보인다 |
-| X11 OS별 CI | `.github/workflows/test.yml`: ubuntu·windows·macOS에서 pytest와 D01 실행·채점. Windows에서 실패하던 네트워크 차단 가드가 루프백을 허용 | 로컬 macOS 통과 | push 뒤 GitHub에서 실제로 도는지 확인 |
+| X11 OS별 CI | `.github/workflows/test.yml`: ubuntu·windows·macOS에서 pytest와 D01 실행·채점. Windows에서 실패하던 네트워크 차단 가드가 루프백을 허용 | 로컬 macOS 통과. 2026-12-09 GitHub `main`(`e421295`)에서 세 OS 모두 통과 | — |
 
 병합 뒤 CLI fake 모드에서 `--agent-arch split`이 사례 파일의 단일 대본을 그대로 받아 모든 보고를 `IDENTITY_UNCERTAIN`으로 처리하고 8개 사례가 모두 채점에서 떨어지는 문제를 찾아 고쳤다. 지금은 단일 대본을 역할별 3단계로 바꿔 재생한다.
 
