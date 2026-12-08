@@ -1,10 +1,11 @@
 """실행 결과를 팀 구글 드라이브 폴더의 runs/에 올린다. 보드(board/index.html)가 이 파일을 읽어 실험 결과와 실행 구간을 보여 준다.
 
-실행이 끝난 뒤 사람이 부르는 명령이다. 모델 도구나 실행 경로(controller·simulator)에서는 쓰지 않는다.
+실행이 끝난 뒤 CLI(upload-drive, experiment)가 부른다. 모델 도구나 실행 경로(controller·simulator)에서는 쓰지 않는다.
 """
 
 import csv
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -37,7 +38,13 @@ def build_run_payload(run_dir: Path, label: str) -> dict:
     }
 
 
-def authorized_session(client_secret: Path, token_path: Path):
+def default_folder(root: Path) -> str | None:
+    """환경 변수가 있으면 그것을, 없으면 저장소의 config/drive.json 폴더 ID를 쓴다."""
+    path = root / 'config/drive.json'
+    return os.environ.get('SHIPYARD_DRIVE_FOLDER') or (json.loads(path.read_text(encoding='utf-8'))['folder_id'] if path.exists() else None)
+
+
+def authorized_session(client_secret: Path, token_path: Path, interactive: bool = True):
     try:
         from google.auth.exceptions import RefreshError
         from google.auth.transport.requests import AuthorizedSession, Request
@@ -52,6 +59,8 @@ def authorized_session(client_secret: Path, token_path: Path):
         except RefreshError:
             creds = None  # 취소되거나 만료된 로그인은 브라우저 로그인으로 다시 받는다
     if not creds or not creds.valid:
+        if not interactive:  # 에이전트·자동 실행 중에는 브라우저를 띄워 멈추지 않는다
+            raise RuntimeError('드라이브 로그인 정보가 없거나 만료됐어요. upload-drive 명령을 한 번 직접 실행해 브라우저로 로그인해 주세요.')
         if not client_secret.exists():
             raise OSError(f'OAuth 클라이언트 파일이 없어요: {client_secret} (board/README.md 참고)')
         creds = InstalledAppFlow.from_client_secrets_file(str(client_secret), SCOPES).run_local_server(port=0)
@@ -69,14 +78,14 @@ def _find(session, query: str):
 
 
 def upload_run(run_dir: Path, folder_id: str, *, label: str | None = None,
-               client_secret: Path, token_path: Path, session=None) -> dict:
+               client_secret: Path, token_path: Path, session=None, interactive: bool = True) -> dict:
     label = label or run_dir.name
     if not NAME.fullmatch(label):
         raise ValueError(f'이름에는 영문·숫자·_.- 만 쓸 수 있어요: {label!r}. --label로 다른 이름을 주세요.')
     if not NAME.fullmatch(folder_id):
         raise ValueError(f'드라이브 폴더 ID 형식이 아니에요: {folder_id!r}')
     payload = build_run_payload(run_dir, label)
-    session = session or authorized_session(client_secret, token_path)
+    session = session or authorized_session(client_secret, token_path, interactive)
 
     runs_id = _find(session, f"'{folder_id}' in parents and name='runs' and mimeType='{FOLDER_TYPE}' and trashed=false")
     if runs_id is None:

@@ -55,6 +55,7 @@ uv run --locked python -m shipyard inspect --run-dir outputs/D01
 uv run --locked python evaluation/score.py --run-dir outputs/D01 --oracle evaluation/dev/D01/oracle.json --truth evaluation/dev/D01/truth.jsonl
 ```
 
+- 실행 → 채점 → [팀 보드](board/README.md) 업로드를 한 번에 하려면 `uv run --locked --extra drive python -m shipyard experiment --case D01 --output outputs/D01-2`를 쓴다.
 - 다른 사례는 `D01`을 `D02`–`D04`로 바꾼다.
 - 이미 있는 출력 폴더에는 덮어쓰지 않는다. 다시 실행할 때는 `outputs/D01-2`처럼 새 경로를 쓴다.
 - `run`·`inspect`의 종료 코드는 정상 완료·근거 있는 대기 0, 처리 실패 1, 입력 오류 2다.

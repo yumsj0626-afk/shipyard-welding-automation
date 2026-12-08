@@ -72,3 +72,14 @@ def test_upload_refuses_to_overwrite(tmp_path):
 def test_upload_rejects_names_that_break_drive_queries(tmp_path, label):
     with pytest.raises(ValueError):
         upload(make_run(tmp_path), FakeSession([]), label=label)
+
+
+def test_experiment_runs_scores_and_never_waits_for_a_browser_login(tmp_path, capsys):
+    from shipyard import cli
+    out = tmp_path / 'D01-exp'
+    code = cli.main(['experiment', '--case', 'D01', '--output', str(out), '--folder', 'folder123',
+                     '--token', str(tmp_path / 'no-token.json'), '--client-secret', str(tmp_path / 'no-client.json')])
+    result = json.loads(capsys.readouterr().out)
+    assert code == 0 and result['run']['termination'] == 'COMPLETED'
+    assert result['evaluation']['exit_code'] == 0 and (out / 'evaluation.json').exists()
+    assert 'skipped' in result['upload']

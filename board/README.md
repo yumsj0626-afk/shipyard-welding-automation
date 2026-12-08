@@ -4,7 +4,7 @@
 
 - 보드에서 고친 내용은 드라이브의 `board.json`에 저장돼요. 다른 사람 화면에는 30초 안에 반영돼요.
 - 실험 결과는 Python 명령으로 드라이브의 `runs/` 폴더에 올리면 보드의 ‘실험 비교’와 ‘처리 흐름’ 타임라인에 나타나요.
-- 드라이브 폴더를 공유받은 구글 계정만 데이터를 볼 수 있어요. 페이지 주소를 알아도 로그인 없이는 데이터가 보이지 않아요.
+- 기본은 드라이브 폴더를 공유받은 구글 계정만 볼 수 있어요. 아래 ‘공개 보기’를 켜면 누구나 로그인 없이 볼 수 있고, 고치는 건 여전히 로그인한 사람만 해요.
 
 ## 처음 한 번 하는 설정
 
@@ -38,22 +38,47 @@
 
 처음 열고 로그인하면 “드라이브 폴더가 비어 있어요”가 나와요. **시작 데이터 넣기**를 누르면 지금까지 정리한 내용(`seed.json`)이 폴더에 `board.json`으로 들어가요. 저장소가 공개라서 `seed.json`도 공개돼요. 이후에 보드에서 고친 내용은 드라이브에만 있어요.
 
+### 4. 공개 보기 (선택, 한 사람만)
+
+로그인 없이 누구나 보게 하려면 두 가지를 해요.
+
+1. Google Cloud **사용자 인증 정보 → 사용자 인증 정보 만들기 → API 키**를 만들어요. 만든 키의 설정에서
+   - **API 제한사항**: Google Drive API만 고르고
+   - **애플리케이션 제한사항**: 웹사이트, `https://yumsj0626-afk.github.io/*`와 `http://localhost:8000/*`
+   로 제한한 뒤 키를 `board/index.html`의 `CONFIG.apiKey`에 넣어요. 이렇게 제한한 키는 공개 페이지에 넣어도 돼요.
+2. 드라이브 폴더 공유를 **“링크가 있는 모든 사용자: 뷰어”**로 바꿔요. 팀원은 계속 편집자로 둬요.
+
+공개하면 실험 결과뿐 아니라 **할 일, 담당자, 회의록, 결정 메모도 모두 공개**돼요. 폴더 ID가 공개 저장소에 있어서 드라이브 폴더 자체도 누구나 열 수 있어요. 공개하기 싫은 내용은 보드와 그 폴더에 두지 마세요.
+
 ## 실험 결과 올리기
+
+### 처음 한 번: 로그인
 
 ```sh
 uv sync --locked --extra drive
-export SHIPYARD_DRIVE_FOLDER=폴더_ID
-uv run --locked python -m shipyard run --case D01 --output outputs/D01-3
-uv run --locked python evaluation/score.py --run-dir outputs/D01-3 --oracle evaluation/dev/D01/oracle.json --truth evaluation/dev/D01/truth.jsonl
-uv run --locked --extra drive python -m shipyard upload-drive --run-dir outputs/D01-3
+uv run --locked --extra drive python -m shipyard upload-drive --run-dir outputs/live-D01-approved-20261120
 ```
 
-- 처음 올릴 때 브라우저가 열리고 구글 로그인을 해요. 로그인 정보는 `config/drive-token.local.json`에 저장되고 Git에는 올라가지 않아요.
+브라우저가 열리고 구글 로그인을 해요. 로그인 정보는 `config/drive-token.local.json`에 저장되고 Git에는 올라가지 않아요. 이후로는 자동으로 올라가요.
+
+### 평소: 실행하면 자동으로 올라가요
+
+```sh
+uv run --locked --extra drive python -m shipyard experiment --case D01 --output outputs/D01-3
+```
+
+`experiment`는 **실행 → 독립 채점 → 보드 업로드**를 한 번에 해요. 저장소의 [AGENTS.md](../AGENTS.md)에 이 규칙을 적어 두어서, 이 저장소에서 일하는 코딩 에이전트(Codex, Claude Code)도 실험을 돌리면 같은 명령을 써요.
+
+- 폴더 ID는 `config/drive.json`에서 읽어요. 다른 폴더에 올리려면 `--folder`나 환경 변수 `SHIPYARD_DRIVE_FOLDER`를 줘요.
+- 로그인 정보가 없거나 만료됐으면 브라우저를 띄워 멈추지 않고 업로드만 건너뛰어요. 실행·채점 결과는 로컬에 남고, 출력의 `upload.skipped`에 이유가 나와요. 그때는 위 ‘처음 한 번’ 명령으로 다시 로그인해요.
+- 시험 삼아 돌릴 때는 `--no-upload`를 붙여요.
+- 이미 돌린 실행만 따로 올릴 때는 `upload-drive --run-dir …`를 써요.
 - 올라가는 것은 `summary.json`, `evaluation.json`, `execution.csv`, 그리고 `manifest.json`의 실행 정보 일부예요. LLM 정책·사용량·패키지 목록은 올리지 않아요.
 - 보드에 보이는 이름은 실행 폴더 이름이에요. 바꾸려면 `--label D01-reworded-1`처럼 줘요. 영문·숫자·`_.-`만 쓸 수 있어요.
 - 같은 이름이 이미 있으면 덮어쓰지 않고 멈춰요. 잘못 올렸다면 드라이브 `runs/` 폴더에서 파일을 지우면 보드에서도 사라져요.
 - 채점 전에 올리면 ‘개발 수락’이 ‘미채점’으로 보여요.
-- 업로드는 사람이 실행이 끝난 뒤 부르는 명령이에요. 모델에게 도구로 주지 않아요([아키텍처](../docs/architecture.md)의 모델 권한 원칙).
+- 업로드는 실행이 끝난 뒤 CLI가 하는 일이에요. 보고를 해석하는 모델에게 도구로 주지 않아요([아키텍처](../docs/architecture.md)의 모델 권한 원칙).
+- OAuth 동의 화면이 **테스트** 상태면 Google이 로그인 정보를 7일 정도 뒤에 만료시키는 것으로 안내하고 있어요. 그러면 자동 업로드가 건너뛰어지니, 일주일에 한 번쯤 ‘처음 한 번’ 명령으로 다시 로그인해요.
 
 ## 알아 둘 점
 

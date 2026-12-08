@@ -3,9 +3,9 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
-import os
 import platform
 import sqlite3
+import subprocess
 import sys
 import shlex
 from pathlib import Path
@@ -210,32 +210,61 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
     return summary
 
 
+def run_experiment(args) -> int:
+    """실행 → 독립 채점 → 보드 업로드. 채점기는 운영 코드를 import하지 않도록 별도 프로세스로 부른다."""
+    summary=run_case(args.case,args.output,report_mode=args.report_mode,llm_policy_path=args.llm_policy,allow_paid=args.allow_paid)
+    case_dir=ROOT/'evaluation/dev'/args.case
+    scored=subprocess.run([sys.executable,str(ROOT/'evaluation/score.py'),'--run-dir',str(args.output),
+                           '--oracle',str(case_dir/'oracle.json'),'--truth',str(case_dir/'truth.jsonl')],capture_output=True,text=True)
+    result={'run':summary,'evaluation':{'exit_code':scored.returncode,'output':(scored.stdout or scored.stderr).strip()}}
+    if args.no_upload or not args.folder:
+        result['upload']={'skipped':'--no-upload' if args.no_upload else '드라이브 폴더 ID가 없어 올리지 않았어요'}
+    else:
+        from .drive import upload_run
+        try:
+            result['upload']=upload_run(args.output,args.folder,label=args.label,client_secret=args.client_secret,
+                                        token_path=args.token,interactive=False)
+        except Exception as error:  # 업로드는 덤이다: 실패해도 실행·채점 결과는 로컬에 남고 이유를 알린다
+            result['upload']={'skipped':f'{type(error).__name__}: {error}'}
+            print(f'경고: 보드 업로드를 건너뛰었어요. {error}',file=sys.stderr)
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    return 1 if summary.get('termination')=='FAILED' else scored.returncode
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description='용접 예외 처리 시뮬레이션 (정형 사건 / fake / Responses 문장 보고)')
     commands=parser.add_subparsers(dest='command',required=True)
-    run=commands.add_parser('run');run.add_argument('--case',choices=['D01','D02','D03','D04'],required=True);run.add_argument('--output',type=Path,required=True)
-    run.add_argument('--report-mode',choices=['structured','fake','responses'],default='structured')
-    run.add_argument('--llm-policy',type=Path)
-    run.add_argument('--allow-paid',action='store_true')
+    case_args=argparse.ArgumentParser(add_help=False)
+    case_args.add_argument('--case',choices=['D01','D02','D03','D04'],required=True);case_args.add_argument('--output',type=Path,required=True)
+    case_args.add_argument('--report-mode',choices=['structured','fake','responses'],default='structured')
+    case_args.add_argument('--llm-policy',type=Path)
+    case_args.add_argument('--allow-paid',action='store_true')
+    from .drive import default_folder
+    drive_args=argparse.ArgumentParser(add_help=False)
+    drive_args.add_argument('--folder',default=default_folder(ROOT),help='팀 드라이브 폴더 ID (기본: SHIPYARD_DRIVE_FOLDER, 없으면 config/drive.json)')
+    drive_args.add_argument('--label',help='보드에 보일 실행 이름 (기본: 실행 폴더 이름)')
+    drive_args.add_argument('--client-secret',type=Path,default=ROOT/'config/drive-client.local.json')
+    drive_args.add_argument('--token',type=Path,default=ROOT/'config/drive-token.local.json')
+    commands.add_parser('run',parents=[case_args])
+    experiment=commands.add_parser('experiment',parents=[case_args,drive_args],help='실행 → 독립 채점 → 팀 보드 업로드를 한 번에 한다')
+    experiment.add_argument('--no-upload',action='store_true',help='보드에 올리지 않는다 (시험 삼아 돌릴 때)')
     preflight=commands.add_parser('llm-preflight')
     preflight.add_argument('--llm-policy',type=Path,default=ROOT/'config/llm-policy.json')
     preflight.add_argument('--check-access',action='store_true')
     inspect=commands.add_parser('inspect');inspect.add_argument('--run-dir',type=Path,required=True)
-    upload=commands.add_parser('upload-drive',help='실행 결과 폴더를 팀 드라이브의 runs/에 올려 보드에 보이게 한다')
+    upload=commands.add_parser('upload-drive',parents=[drive_args],help='실행 결과 폴더를 팀 드라이브의 runs/에 올려 보드에 보이게 한다')
     upload.add_argument('--run-dir',type=Path,required=True)
-    upload.add_argument('--folder',default=os.environ.get('SHIPYARD_DRIVE_FOLDER'),help='팀 드라이브 폴더 ID (기본: SHIPYARD_DRIVE_FOLDER)')
-    upload.add_argument('--label',help='보드에 보일 실행 이름 (기본: 실행 폴더 이름)')
-    upload.add_argument('--client-secret',type=Path,default=ROOT/'config/drive-client.local.json')
-    upload.add_argument('--token',type=Path,default=ROOT/'config/drive-token.local.json')
     args=parser.parse_args(argv)
     if args.command=='upload-drive' and not args.folder:
-        parser.error('--folder 또는 환경 변수 SHIPYARD_DRIVE_FOLDER에 드라이브 폴더 ID가 필요해요')
+        parser.error('--folder, 환경 변수 SHIPYARD_DRIVE_FOLDER, config/drive.json 중 하나에 드라이브 폴더 ID가 필요해요')
     try:
         if args.command=='upload-drive':
             from .drive import upload_run
             print(json.dumps(upload_run(args.run_dir,args.folder,label=args.label,client_secret=args.client_secret,
                                         token_path=args.token),ensure_ascii=False,indent=2))
             return 0
+        if args.command=='experiment':
+            return run_experiment(args)
         if args.command=='llm-preflight':
             from .responses import load_policy, preflight as inspect_llm
             print(json.dumps(inspect_llm(load_policy(args.llm_policy),check_access=args.check_access),ensure_ascii=False,indent=2))
