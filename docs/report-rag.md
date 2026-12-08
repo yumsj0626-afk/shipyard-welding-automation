@@ -43,7 +43,7 @@ uv sync --locked --extra llm
 uv run --locked --extra llm python -m shipyard llm-preflight
 ```
 
-선급 추출본 `references-local\kr-2026-part2-rules.jsonl`이 필요하다. 이 폴더는 Git에서 제외하므로 팀 드라이브에서 받아 둔다. 선급 조항은 키워드와 임베딩을 합친 하이브리드 검색으로 찾는다. [추출과 검색 방법](welding-rule-retrieval.md)
+선급 추출본 `references-local\kr-2026-part2-rules.jsonl`이 필요하다. 이 폴더는 Git에서 제외하므로 [팀 드라이브](https://drive.google.com/drive/folders/1FopOUEwjvXHZrlupf2i8W1M06m8q6a1K)의 `references/` 폴더에서 받아 둔다. 선급 조항은 키워드와 임베딩을 합친 하이브리드 검색으로 찾는다. [추출과 검색 방법](welding-rule-retrieval.md)
 
 ### 사례 실행
 

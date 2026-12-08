@@ -10,7 +10,7 @@
 | `config/rule-topics.curated.json` | 18개 발췌본용 주제 설정 |
 | `artifacts/rule-embeddings.sqlite3` | 임베딩 캐시(Git 제외). 처음 쓸 때 자동으로 만든다 |
 
-`references-local/`은 Git에서 제외한다. 추출본은 팀 드라이브에서 받아 이 폴더에 두거나 아래 [추출](#추출) 명령으로 만든다. 정책의 `rule_knowledge_sha256`은 파일 바이트로 계산하므로, 팀원끼리 같은 승인 해시를 쓰려면 드라이브의 같은 파일을 쓴다.
+`references-local/`은 Git에서 제외한다. 추출본은 [팀 드라이브](https://drive.google.com/drive/folders/1FopOUEwjvXHZrlupf2i8W1M06m8q6a1K)의 `references/` 폴더에서 받아 이 폴더에 두거나 아래 [추출](#추출) 명령으로 만든다. 정책의 `rule_knowledge_sha256`은 파일 바이트로 계산하므로, 팀원끼리 같은 승인 해시를 쓰려면 드라이브의 같은 파일을 쓴다.
 
 ## 보고 한 건에서 조항이 골라지는 과정
 

@@ -99,7 +99,7 @@ uv run --locked --extra llm python -m shipyard llm-preflight
 | 선급 규칙 | 한국선급 2026년판 제2편을 조항 단위 991조각으로 나눈 추출본. 키워드와 임베딩 순위를 합쳐 찾는다 | `references-local/kr-2026-part2-rules.jsonl` (Git 제외) |
 | 앞선 실행 결과 | 실행이 끝날 때마다 보고별 판정·인용 조항·보류 기간·완료 여부를 쌓는다. 다음 실행이 비슷한 보고를 참고한다 | `artifacts/report-history.sqlite3` (Git 제외, 컴퓨터마다 따로) |
 
-**준비.** 추출본은 저장소에 없다. 팀 드라이브에서 `kr-2026-part2-rules.jsonl`을 받아 `references-local/`에 둔다. 원본 PDF가 있으면 [추출 명령](docs/welding-rule-retrieval.md#추출)으로 직접 만들 수도 있다.
+**준비.** 추출본은 저장소에 없다. [팀 드라이브](https://drive.google.com/drive/folders/1FopOUEwjvXHZrlupf2i8W1M06m8q6a1K)의 `references/` 폴더에서 `kr-2026-part2-rules.jsonl`을 받아 `references-local/`에 둔다. 원본 PDF가 있으면 [추출 명령](docs/welding-rule-retrieval.md#추출)으로 직접 만들 수도 있다.
 
 ```sh
 # 무료: 미리 써 둔 응답으로 조항 조회와 결과 기록만 확인 (키워드 검색)
@@ -177,7 +177,7 @@ evaluation/        채점 코드와 정답표 (채점기만 읽음)
 src/shipyard/      프로그램 본체
 tests/             테스트와 실행 증거
 config/            개발 정책, LLM 설정 템플릿, 선급 조항 주제 설정(rule-topics.json)
-references-local/  선급 규칙 추출본과 원본 자료 (Git 제외, 추출본은 팀 드라이브에서 받음)
+references-local/  선급 규칙 추출본과 원본 자료 (Git 제외, 추출본은 팀 드라이브 references/에서 받음)
 artifacts/         결과 DB, 임베딩 캐시, 비용 원장 (Git 제외)
 docs/              설계와 기록
 board/             팀 프로젝트 보드 (GitHub Pages + 구글 드라이브, 설정은 board/README.md)
