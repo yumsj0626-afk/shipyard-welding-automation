@@ -308,3 +308,57 @@ def test_default_structured_and_fake_modes_remain_offline_without_credentials(pr
     for directory, expected in ((structured, "structured"), (fake, "fake")):
         manifest = json.loads((directory / "manifest.json").read_text())
         assert manifest["report_mode"] == expected and "llm" not in manifest
+
+
+def test_split_arm_runs_d01_through_the_sdk_on_its_own_ledger(project, tmp_path, monkeypatch):
+    approved = policy_file(project, max_model_calls_per_report=3, report_budget_micro_usd=5100)
+    target = {"scope": "JOB", "job_id": "W17", "robot_id": None, "zone_id": None}
+    kinds = {"FITUP_RESULT": "FITUP_FAILED", "REPAIR_COMPLETED": "REPAIR_REPORTED", "RECHECK_RESULT": "RECHECK_REPORTED"}
+    generations = []
+
+    def handler(request):
+        if request.url.path == "/v1/responses/input_tokens":
+            return httpx2.Response(200, json={"object": "response.input_tokens", "input_tokens": 100})
+        payload = json.loads(request.content)
+        assert len(payload["input"]) == 1  # every role is a fresh single-shot request
+        seen = json.loads(payload["input"][0]["content"])
+        tools = {tool["name"] for tool in payload["tools"]}
+        if "interpret" in tools:
+            text = seen["report"]["text"]
+            observation = "FITUP_RESULT" if "불합격" in text else "RECHECK_RESULT" if "재검사에 합격" in text else "REPAIR_COMPLETED"
+            reply = {"action": "interpret", "target": target, "observation_kind": observation,
+                     "candidate_kind": kinds[observation], "unresolved": []}
+        elif "verify" in tools:
+            assert "report" not in seen
+            found = seen["lookup_result"]
+            reply = {"action": "verify", "supported": True,
+                     "evidence_ids": [e["evidence_id"] for e in found["evidence"]],
+                     "restriction_ids": [r["restriction_id"] for r in found["restrictions"]], "missing": []}
+        else:
+            assert "report" not in seen and "lookup_result" not in seen
+            reply = {"action": "propose", "kind": seen["interpretation"]["candidate_kind"], "target": target,
+                     "evidence_ids": seen["verification"]["evidence_ids"],
+                     "restriction_ids": seen["verification"]["restriction_ids"]}
+        generations.append(reply)
+        return httpx2.Response(200, json=function_response(reply, len(generations)))
+
+    httpx2, _ = mock_sdk(monkeypatch, handler)
+    ledger, live = tmp_path / "x01-ledger.sqlite3", tmp_path / "split"
+    summary = cli.run_case("D01", live, project, report_mode="responses", llm_policy_path=approved,
+                           allow_paid=True, agent_arch="split", ledger_path=ledger)
+    assert summary["termination"] == "COMPLETED" and summary["reports"]["model_calls"] == len(generations) == 9
+    score = score_run(live, project / "evaluation/dev/D01/oracle.json", project / "evaluation/dev/D01/truth.jsonl")
+    assert score["acceptance_passed"] and score["executed_violation_count"] == 0
+    assert ledger.is_file() and not (project / "artifacts/llm-budget.sqlite3").exists()
+    manifest = json.loads((live / "manifest.json").read_text())
+    assert manifest["report_adapter"]["architecture"] == "split"
+    assert manifest["llm"]["generation_budget"]["run"]["request_count"] == 9
+    command = shlex.split(manifest["command"])
+    assert command[command.index("--agent-arch") + 1] == "split"
+    assert command[command.index("--llm-ledger") + 1] == str(ledger)
+
+    rejected = tmp_path / "rejected"
+    with pytest.raises(ValueError, match="exactly 3"):
+        cli.run_case("D01", rejected, project, report_mode="responses", llm_policy_path=policy_file(project),
+                     allow_paid=True, agent_arch="split")
+    assert not rejected.exists()

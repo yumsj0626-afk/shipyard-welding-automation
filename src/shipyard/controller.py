@@ -5,7 +5,7 @@ from .contracts import (
     Observation, PhaseRecord, Policy, new_id,
 )
 from .repository import Repository, StaleStateError
-from .reports import (AdapterResult, ReportDelivery, ReportModel, fallback_delivery,
+from .reports import (AdapterResult, MAX_MODEL_CALLS, ReportDelivery, ReportModel, fallback_delivery,
                       interpret_report, report_fingerprint)
 from .rule_knowledge import RuleKnowledge
 from .reports import SimilarOutcomeSearch
@@ -39,7 +39,8 @@ class Controller:
     def handle_report_batch(self, tick: int, observations: list[Observation],
                             reports: list[ReportDelivery], model: ReportModel,
                             *, rule_knowledge: RuleKnowledge | None = None,
-                            history: SimilarOutcomeSearch | None = None):
+                            history: SimilarOutcomeSearch | None = None,
+                            architecture: str = "single", max_model_calls: int = MAX_MODEL_CALLS):
         """Interpret all arrivals before one shared event update and replan."""
         before = self.repository.read_snapshot()
         self._accept_observations(ArrivalBatch(tick=tick, observations=observations))
@@ -72,7 +73,8 @@ class Controller:
                     trace=[{"step": "CONFLICT", "fingerprints": sorted(fingerprints)}])
             else:
                 result = interpret_report(item, snapshot, model, rule_knowledge=rule_knowledge,
-                                          history=history)
+                                          history=history, architecture=architecture,
+                                          max_model_calls=max_model_calls)
             results.append(result)
             accepted[report_id] = item
         current = self.repository.read_snapshot()

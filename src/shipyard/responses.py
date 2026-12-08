@@ -8,13 +8,14 @@ import time
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationError, model_validator
 
 from .case_files import case_input_files
 from .contracts import DTO, canonical, digest, parse_json
 from .reports import (ClarifyReply, LookupReply, ProposalReply, REPLY, RULE_REPLY, ReportInput, RuleProposalReply,
                       HISTORY_INSTRUCTIONS, RULE_INSTRUCTIONS, ModelCallFailure, SYSTEM_INSTRUCTION,
-                      MAX_RESPONSE_BYTES)
+                      MAX_RESPONSE_BYTES, MAX_MODEL_CALLS, MAX_CALL_CAP, REVIEW_INSTRUCTION, ROLE_REPLY,
+                      SPLIT_ROLES, InterpretReply, VerifyReply, RuleVerifyReply, role_instructions)
 from .llm_budget import BudgetLedger, BudgetExceeded
 from .openai_settings import read_openai_settings
 
@@ -42,6 +43,15 @@ class LLMPolicy(DTO):
     # Approves sending earlier runs' synthetic report outcomes as similar examples.
     history_retrieval_approved: bool = False
     rule_knowledge_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    # Generation calls (and ledger request slots) per report: 2 = lookup + propose, 3 = X01 arms.
+    max_model_calls_per_report: Annotated[int, Field(ge=MAX_MODEL_CALLS, le=MAX_CALL_CAP)] = MAX_MODEL_CALLS
+
+    @model_validator(mode="after")
+    def report_budget_covers_every_call(self):
+        if self.max_model_calls_per_report * generation_cost_micro_usd(
+                self.max_input_tokens, self.max_output_tokens) > self.report_budget_micro_usd:
+            raise ValueError("report budget cannot reserve max_model_calls_per_report full-size calls")
+        return self
 
 
 def load_policy(path: Path, *, dotenv_path: Path | None = None) -> LLMPolicy:
@@ -67,7 +77,7 @@ def generation_cost_micro_usd(input_tokens: int, output_tokens: int) -> int:
     return (input_tokens + 5 * output_tokens + 9) // 10
 
 
-def function_tools(after_lookup: bool = False, *, with_rules: bool = False) -> list[dict]:
+def function_tools(after_lookup: bool = False, *, with_rules: bool = False, role: str | None = None) -> list[dict]:
     def strict(node):
         if isinstance(node, dict):
             node.pop("default", None)
@@ -81,7 +91,10 @@ def function_tools(after_lookup: bool = False, *, with_rules: bool = False) -> l
             for value in node:
                 strict(value)
     proposal = RuleProposalReply if with_rules else ProposalReply
-    models = [("lookup_evidence", LookupReply), ("propose", proposal), ("clarify", ClarifyReply)]
+    models = {None: [("lookup_evidence", LookupReply), ("propose", proposal), ("clarify", ClarifyReply)],
+              "interpret": [("interpret", InterpretReply), ("clarify", ClarifyReply)],
+              "verify": [("verify", RuleVerifyReply if with_rules else VerifyReply)],
+              "coordinate": [("propose", proposal), ("clarify", ClarifyReply)]}[role]
     result = []
     for name, model in models:
         if after_lookup and name == "lookup_evidence":
@@ -91,7 +104,9 @@ def function_tools(after_lookup: bool = False, *, with_rules: bool = False) -> l
         result.append({"type":"function", "name":name, "strict":True, "parameters":schema,
                        "description":{"lookup_evidence":"Read current evidence for the reported target.",
                        "propose":"Propose an event for deterministic validation; never execute it.",
-                       "clarify":"Request clarification when identity or interpretation is uncertain."}[name]})
+                       "clarify":"Request clarification when identity or interpretation is uncertain.",
+                       "interpret":"State the reported target, lookup observation kind, candidate event and unresolved items.",
+                       "verify":"Judge whether the looked-up evidence supports the candidate event."}[name]})
     return result
 
 
@@ -197,6 +212,13 @@ class ResponsesReportModel:
     def _fail(self, status, reason):
         raise ModelCallFailure(status,reason,dict(self.last_call_metadata))
 
+    def _checked(self, value, model) -> dict:
+        """Only a schema-valid earlier output crosses to the provider; nothing else rides along."""
+        try:
+            return model.model_validate(value).model_dump(mode="json")
+        except ValidationError:
+            self._fail("INVALID_MODEL_REQUEST","MISSING_ROLE_INPUT")
+
     def respond(self, request: dict) -> str:
         self.last_call_metadata = {"provider":"openai", "wire_version":WIRE_VERSION,
                                    "requested_model":self.policy.model, "sdk_version":SDK_VERSION}
@@ -220,35 +242,69 @@ class ResponsesReportModel:
         if self._run_id is not None and self._run_id != report.run_id:
             self._fail("INVALID_MODEL_REQUEST","MODEL_INSTANCE_RUN_MISMATCH")
         self._run_id = report.run_id
+        role = request.get("role")
         state = self._reports.get(report.report_id)
         if state is None:
             if request.get("lookup_result") is not None or len(self._reports) >= self.policy.max_reports_per_run:
                 self._fail("MODEL_CALL_LIMIT","REPORT_SESSION_LIMIT")
-            state = {"started":self.clock(), "calls":0, "history":None,
+            state = {"started":self.clock(), "calls":0, "history":None, "split":role is not None,
                      "report_hash":digest(report),"context_hash":context_hash, "with_rules":with_rules}
             self._reports[report.report_id] = state
         if state["report_hash"] != digest(report) or state["context_hash"] != context_hash:
             self._fail("INVALID_MODEL_REQUEST","REPORT_CONTEXT_CHANGED")
-        if state["calls"] >= 2:
+        if state["calls"] >= self.policy.max_model_calls_per_report:
             self._fail("MODEL_CALL_LIMIT","GENERATION_CALL_LIMIT")
-        after_lookup = state["calls"] > 0
         state["must_cite"] = bool(lookup and lookup.get("rule_excerpts"))
-        if after_lookup and (not state["history"] or lookup is None):
-            self._fail("INVALID_MODEL_REQUEST","MISSING_TOOL_RESULT")
-        if not after_lookup:
-            public = {"report":{"text":report.text,"target_hint":report.target_hint.model_dump() if report.target_hint else None},
-                      "known_ids":request["known_ids"],"allowed_event_kinds":request["allowed_event_kinds"],"now_tick":request["now_tick"]}
-            if similar_reports is not None:
-                public["similar_reports"] = similar_reports
+        public = {"report":{"text":report.text,"target_hint":report.target_hint.model_dump() if report.target_hint else None},
+                  "known_ids":request["known_ids"],"allowed_event_kinds":request["allowed_event_kinds"],"now_tick":request["now_tick"]}
+        if similar_reports is not None:
+            public["similar_reports"] = similar_reports
+        if state["split"]:
+            # Each role is a single-shot request: fixed role text, its own tools, and only the
+            # structured outputs of earlier roles, never their conversation.
+            if role != SPLIT_ROLES[state["calls"]]:
+                self._fail("INVALID_MODEL_REQUEST","ROLE_ORDER")
+            if role == "verify":
+                if lookup is None:
+                    self._fail("INVALID_MODEL_REQUEST","MISSING_TOOL_RESULT")
+                public = {"interpretation":self._checked(request.get("interpretation"), InterpretReply),
+                          "lookup_result":lookup}
+            elif role == "coordinate":
+                public = {"interpretation":self._checked(request.get("interpretation"), InterpretReply),
+                          "verification":self._checked(request.get("verification"),
+                                                       RuleVerifyReply if with_rules else VerifyReply),
+                          "known_ids":request["known_ids"],"allowed_event_kinds":request["allowed_event_kinds"]}
             inputs = [{"role":"user","content":canonical(public)}]
+            instructions = role_instructions(role, with_rules=with_rules, with_history=similar_reports is not None)
+            tools = function_tools(with_rules=with_rules, role=role)
+            state["schema"] = ROLE_REPLY[role][with_rules]
         else:
-            inputs = [*state["history"], {"type":"function_call_output", "call_id":state["call_id"],
-                                         "output":canonical(lookup)}]
-        instructions = SYSTEM_INSTRUCTION + HISTORY_INSTRUCTIONS if similar_reports is not None else SYSTEM_INSTRUCTION
-        if with_rules:
-            instructions += RULE_INSTRUCTIONS
+            if role is not None:
+                self._fail("INVALID_MODEL_REQUEST","ROLE_ORDER")
+            after_first = state["calls"] > 0
+            if not after_first:
+                inputs = [{"role":"user","content":canonical(public)}]
+            else:
+                # The previous call's function output: lookup evidence, or the proposal to self-review.
+                pending = state.get("pending", "lookup_evidence") if state["history"] else None
+                if pending == "lookup_evidence" and lookup is not None:
+                    output = lookup
+                elif pending == "propose" and request.get("review") is not None:
+                    output = {"proposal":self._checked(request["review"].get("proposal"),
+                                                       RuleProposalReply if with_rules else ProposalReply)}
+                else:
+                    self._fail("INVALID_MODEL_REQUEST","MISSING_TOOL_RESULT")
+                inputs = [*state["history"], {"type":"function_call_output", "call_id":state["call_id"],
+                                             "output":canonical(output)}]
+            instructions = SYSTEM_INSTRUCTION + HISTORY_INSTRUCTIONS if similar_reports is not None else SYSTEM_INSTRUCTION
+            if with_rules:
+                instructions += RULE_INSTRUCTIONS
+            if after_first and pending == "propose":
+                instructions += REVIEW_INSTRUCTION
+            tools = function_tools(after_first, with_rules=with_rules)
+            state["schema"] = RULE_REPLY if with_rules else REPLY
         payload = {"model":self.policy.model, "instructions":instructions,
-                   "input":inputs,"tools":function_tools(after_lookup, with_rules=with_rules), "tool_choice":"required",
+                   "input":inputs,"tools":tools, "tool_choice":"required",
                    "parallel_tool_calls":False,"reasoning":{"effort":"none"},"truncation":"disabled"}
         state["calls"] += 1
         self.last_call_metadata["generation_attempt"] = state["calls"]
@@ -271,7 +327,8 @@ class ResponsesReportModel:
         remaining_time()
         amount = generation_cost_micro_usd(self.policy.max_input_tokens,self.policy.max_output_tokens)
         try:
-            reservation = self.ledger.reserve(report.run_id,report.report_id,amount,max_requests_per_report=2)
+            reservation = self.ledger.reserve(report.run_id,report.report_id,amount,
+                                             max_requests_per_report=self.policy.max_model_calls_per_report)
         except BudgetExceeded as error:
             self._halted = True
             self._fail("MODEL_CALL_LIMIT" if error.code=="REPORT_REQUEST_LIMIT_EXCEEDED" else "MODEL_BUDGET_EXCEEDED",error.code)
@@ -327,17 +384,17 @@ class ResponsesReportModel:
         try:
             if len(raw.encode("utf-8"))>MAX_RESPONSE_BYTES:
                 self._fail("RESPONSE_LIMIT","RESPONSE_BYTES_EXCEEDED")
-            schema = RULE_REPLY if state["with_rules"] else REPLY
-            reply=schema.validate_python(parse_json(raw))
+            reply=state["schema"].validate_python(parse_json(raw))
         except (ValueError,UnicodeError,RecursionError):
             self._fail("INVALID_MODEL_RESPONSE","INVALID_FUNCTION_ARGUMENTS")
         if reply.action!=call["name"]:
             self._fail("INVALID_MODEL_RESPONSE","FUNCTION_ACTION_MISMATCH")
         if isinstance(reply, RuleProposalReply) and not reply.rule_refs and state["must_cite"]:
             self._fail("INVALID_MODEL_RESPONSE", "MISSING_RULE_CITATION")
-        if reply.action=="lookup_evidence":
+        if not state["split"] and reply.action in {"lookup_evidence","propose"}:
             state["history"]=[*payload["input"],*output]
             state["call_id"]=call["call_id"]
+            state["pending"]=reply.action
         return canonical(reply)
 
     def close(self):
