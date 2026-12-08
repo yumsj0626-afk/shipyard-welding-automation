@@ -61,7 +61,7 @@ def report_controller(tmp_path):
     repository.close()
 
 
-@pytest.mark.parametrize("case", ["D01", "D02", "D03", "D04"])
+@pytest.mark.parametrize("case", ["D01", "D02", "D03", "D04", "V1", "V2", "V3", "V6"])
 def test_fake_reports_preserve_structured_execution_and_independent_score(tmp_path, monkeypatch, case):
     calls = {mode: {"solver": 0, "checker": 0} for mode in ("structured", "fake")}
     mode = "structured"

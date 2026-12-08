@@ -191,6 +191,8 @@ class ResponsesReportModel:
         self._run_id = None
         self._halted = False
         self.last_call_metadata = {}
+        # Count requests sit outside the generation ledger; kept so their possible fee is visible.
+        self.token_count = {"requests": 0, "counted_input_tokens": 0}
 
     def _fail(self, status, reason):
         raise ModelCallFailure(status,reason,dict(self.last_call_metadata))
@@ -278,11 +280,13 @@ class ResponsesReportModel:
             if self._client is None:
                 self._client = self._client_factory()
             remaining_time()
+            self.token_count["requests"] += 1
             async with asyncio.timeout(self.policy.request_timeout_seconds):
                 count = await self._client.responses.input_tokens.count(**payload)
             n = count.input_tokens
             if type(n) is not int or n < 0 or n > self.policy.max_input_tokens:
                 self._fail("MODEL_INPUT_LIMIT","INPUT_TOKEN_LIMIT_OR_INVALID_COUNT")
+            self.token_count["counted_input_tokens"] += n
             self.last_call_metadata.update(counted_input_tokens=n,network_stage="GENERATION")
             async with asyncio.timeout(self.policy.request_timeout_seconds):
                 response = await self._client.responses.create(**payload,
