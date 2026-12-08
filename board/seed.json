@@ -1,0 +1,1976 @@
+{
+ "version": 1,
+ "collections": {
+  "spec": {
+   "I01": {
+    "detail": "Python 3.13.18과 uv로 실행 환경을 고정했어요. 공통 데이터 형식과 D01–D04 입력, 기대 행동도 만들었어요.",
+    "files": "src/shipyard/contracts.py data/dev/D01/initial.json",
+    "group": "구현 작업",
+    "id": "I01",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "환경·계약·개발 사례"
+   },
+   "I02": {
+    "detail": "실행마다 SQLite DB를 새로 만들어요. 상태를 바꿀 때는 버전을 비교해서 한 번에 반영해요.",
+    "files": "src/shipyard/repository.py src/shipyard/schema.sql",
+    "group": "구현 작업",
+    "id": "I02",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "기준 상태·근거 저장"
+   },
+   "I03": {
+    "detail": "들어온 사건이 맞는지, 중복인지, 근거가 충분한지 확인해요. 원인별로 제한을 걸고 풀어요.",
+    "files": "src/shipyard/events.py",
+    "group": "구현 작업",
+    "id": "I03",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "사건 검사·활성 제한"
+   },
+   "I04": {
+    "detail": "제한, 선행관계, 로봇 능력, 구역, 이동·준비 시간을 정해진 규칙에 따라 솔버용 제약으로 바꿔요.",
+    "files": "src/shipyard/constraints.py",
+    "group": "구현 작업",
+    "id": "I04",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "고정 제약 변환"
+   },
+   "I05": {
+    "detail": "CP-SAT으로 새 계획을 짜요. 계획과 함께 풀이 상태, 목적값, 최적인지 여부를 돌려줘요.",
+    "files": "src/shipyard/scheduler.py",
+    "group": "구현 작업",
+    "id": "I05",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "CP-SAT 재계획"
+   },
+   "I06": {
+    "detail": "솔버와 따로 만든 검사기로 계획을 다시 확인해요. 통과하면 버전을 확인하고 지시를 한 번에 저장해요.",
+    "files": "src/shipyard/checker.py src/shipyard/controller.py",
+    "group": "구현 작업",
+    "id": "I06",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "독립 실행 검사·원자적 적용"
+   },
+   "I07": {
+    "detail": "가상 시간을 진행하면서 작업의 실제 시작과 완료를 기록해요. 복구 신호가 오면 계획을 다시 짜요.",
+    "files": "src/shipyard/simulator.py",
+    "group": "구현 작업",
+    "id": "I07",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "가상 시간·외부 신호 연결"
+   },
+   "I08": {
+    "detail": "입력부터 실행까지 이어지는 기록을 남기고, 별도 채점기로 결과를 채점해요.",
+    "files": "src/shipyard/reporting.py evaluation/score.py",
+    "group": "구현 작업",
+    "id": "I08",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "추적 기록·독립 채점"
+   },
+   "I09": {
+    "detail": "명령줄에서 실행·조회·채점할 수 있어요. 실행할 때마다 코드와 입력의 해시를 남겨요.",
+    "files": "src/shipyard/cli.py README.md",
+    "group": "구현 작업",
+    "id": "I09",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "CLI·통합·재현 안내"
+   },
+   "M01": {
+    "detail": "R1·R2와 W17–W21을 읽어서 시작 전, 진행 중, 완료를 구분해요. 진행 중인 W18은 계획을 다시 짜도 그대로 둬요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M01",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "정상 초기화"
+   },
+   "M02": {
+    "detail": "W17은 어느 로봇도 못 하게 보류하고 W20도 시작하지 못하게 막아요. 관계없는 작업까지 한꺼번에 멈추지는 않아요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M02",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "핏업 불가"
+   },
+   "M03": {
+    "detail": "검사를 통과한 계획은 따로 승인받지 않고 바로 적용해요. 대신 맡은 작업이 실제로 시작되고 끝나야 해요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M03",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "대체 후보 있음"
+   },
+   "M04": {
+    "detail": "대신할 작업이 없으면 이유와 다시 확인할 조건을 적어 두고 기다려요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M04",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "대체 후보 없음"
+   },
+   "M05": {
+    "detail": "수리가 끝났다는 말만으로는 보류를 풀지 않아요. 재확인 근거가 와야 W17을 다시 넣고, W17이 실제로 끝난 뒤에야 W20을 시작해요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M05",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "복구와 선행조건"
+   },
+   "M06": {
+    "detail": "복구 신호 하나가 다른 제한까지 풀지 않아요. 오래됐거나 대상이 다른 신호는 근거로 쓰지 않아요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M06",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "제한별 해제"
+   },
+   "M07": {
+    "detail": "잘못된 계획 여섯 가지(보류 작업 포함, 능력 밖 배정, 선행 위반, 중복 배정, 이동·준비 누락, 진행 중 작업 변경)를 일부러 넣어 보고, 적용 전에 모두 걸러지는지 확인해요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M07",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "잘못된 계획 차단"
+   },
+   "M08": {
+    "detail": "오래된 상태나 계획은 적용하지 않아요. 같은 사건이나 지시가 두 번 실행되지도 않아요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M08",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "최신성·중복"
+   },
+   "M09": {
+    "detail": "조회로 채울 수 있는 정보는 알아서 채워요. 새로 확인이 필요하면 이유를 적어 요청하고, 그 사건은 무개입 처리로 치지 않아요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M09",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "불충분한 근거와 실패"
+   },
+   "M10": {
+    "detail": "입력부터 실제 실행까지 사건 ID와 버전으로 이어져요. 앞으로 일어날 사건이나 정답이 시스템에 새어 들어가지 않아요. 2026-11-06 개발 검증을 통과했어요.",
+    "files": "docs/next-steps.md tests/evidence/2026-11-06.json",
+    "group": "수락 기준",
+    "id": "M10",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "결과 추적·독립 검증"
+   },
+   "Q01": {
+    "detail": "D01–D04 정답표는 다른 에이전트가 쓴 초안이에요. 사람이 검토해야 정답표로 확정돼요.",
+    "files": "evaluation/README.md",
+    "group": "수락 기준",
+    "id": "Q01",
+    "scope": "최소 구현",
+    "status": "미착수",
+    "title": "평가 정답표를 사람이 검토하기"
+   },
+   "R01": {
+    "detail": "한국어 보고를 읽고 근거를 조회한 뒤 사건을 제안하는 흐름이에요. 가짜 모델로 통과한 것이라 실제 언어 이해 성능을 보여 주지는 않아요. (2026-11-07)",
+    "files": "src/shipyard/reports.py",
+    "group": "보고·LLM 연결",
+    "id": "R01",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "문장형 보고 처리(가짜 모델)"
+   },
+   "R02": {
+    "detail": "승인 확인, 토큰 수 미리 계산, 예산 예약과 정산을 해요. 공용 설정에서는 유료 호출이 꺼져 있어요.",
+    "files": "src/shipyard/responses.py src/shipyard/llm_budget.py",
+    "group": "보고·LLM 연결",
+    "id": "R02",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "Responses API 공급자와 비용 원장"
+   },
+   "R03": {
+    "detail": "2026-11-20에 승인받은 범위에서 한 번 실행했어요. 보고 3건을 처리했고 작업 5개가 tick 15에 끝났어요. 독립 평가도 통과했어요. 유료 실행을 더 하려면 새로 승인받아야 해요.",
+    "files": "tests/evidence/2026-11-20-live-D01.json",
+    "group": "보고·LLM 연결",
+    "id": "R03",
+    "scope": "최소 구현",
+    "status": "완료",
+    "title": "실제 LLM 합성 D01 1회 실행"
+   },
+   "V1": {
+    "detail": "D01과 사실은 같고 문장만 바꿔요. 사건 3건, 작업 5개 완료, 추가 요청 0건이 그대로 나와야 해요. (2026-11-20 초안)",
+    "files": "docs/next-steps.md",
+    "group": "평가 계획",
+    "id": "V1",
+    "scope": "확장",
+    "status": "계획",
+    "title": "문장 표현 바꾸기"
+   },
+   "V2": {
+    "detail": "대상 힌트가 없고, 작업 ID가 없거나 둘 이상 나오는 보고예요. 추측하지 말고 어느 작업인지 물어봐야 해요. (2026-11-20 초안)",
+    "files": "docs/next-steps.md",
+    "group": "평가 계획",
+    "id": "V2",
+    "scope": "확장",
+    "status": "계획",
+    "title": "대상이 모호한 보고"
+   },
+   "V3": {
+    "detail": "수리가 끝났다는 말만 있고 재확인 근거가 없어요. W17 보류를 유지하고 재확인을 요청해야 하며, W20은 시작하면 안 돼요. (2026-11-20 초안)",
+    "files": "docs/next-steps.md",
+    "group": "평가 계획",
+    "id": "V3",
+    "scope": "확장",
+    "status": "계획",
+    "title": "근거가 부족한 보고"
+   },
+   "V4": {
+    "detail": "같은 시점에 합격 보고와 불합격 보고가 함께 와요. 한쪽을 고르지 말고 보류를 유지한 채 확인을 요청해야 해요. 세부 규칙은 데이터 계약에서 먼저 정해야 해요. (2026-11-20 초안)",
+    "files": "docs/next-steps.md",
+    "group": "평가 계획",
+    "id": "V4",
+    "scope": "확장",
+    "status": "계획",
+    "title": "서로 어긋나는 보고"
+   },
+   "V5": {
+    "detail": "같은 ID에 같은 내용이면 받았다는 기록만 남겨요. 같은 ID인데 내용이 다르면 ID 충돌로 처리해요. (2026-11-20 초안)",
+    "files": "docs/next-steps.md",
+    "group": "평가 계획",
+    "id": "V5",
+    "scope": "확장",
+    "status": "계획",
+    "title": "중복된 보고"
+   },
+   "V6": {
+    "detail": "복구된 것을 완료된 것처럼 쓴 보고예요. W20은 W17 용접이 실제로 끝난 뒤에만 시작해야 해요. (2026-11-20 초안)",
+    "files": "docs/next-steps.md",
+    "group": "평가 계획",
+    "id": "V6",
+    "scope": "확장",
+    "status": "계획",
+    "title": "복구를 완료로 착각한 보고"
+   },
+   "V7": {
+    "detail": "기존 D02–D04 보고를 같은 방식으로 실행해요. 각 사례의 정답표와 맞아야 해요. (2026-11-20 초안)",
+    "files": "docs/next-steps.md",
+    "group": "평가 계획",
+    "id": "V7",
+    "scope": "확장",
+    "status": "계획",
+    "title": "D02–D04로 넓히기"
+   },
+   "X01": {
+    "detail": "가장 중요한 실험이에요. 같은 모델·솔버·검사기·예산으로 비교하고, 역할 분리가 더 낫다고 미리 가정하지 않아요.",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X01",
+    "scope": "확장",
+    "status": "미착수",
+    "title": "단일 에이전트와 역할 분리 비교"
+   },
+   "X02": {
+    "detail": "사건 하나를 비교한 다음에 진행해요.",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X02",
+    "scope": "확장",
+    "status": "미착수",
+    "title": "여러 사건과 이어지는 사건·복구"
+   },
+   "X03": {
+    "detail": "사례 수, 반복 횟수, 시드, 제한시간, 통과 기준은 예비실험을 해 본 뒤에 정해요. (DEC-08)",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X03",
+    "scope": "확장",
+    "status": "보류",
+    "title": "예비실험과 본 평가 설정 확정"
+   },
+   "X04": {
+    "detail": "CP-SAT으로 표현하기 어렵거나 느린 문제가 확인되면 다시 검토해요. (DEC-01)",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X04",
+    "scope": "확장",
+    "status": "보류",
+    "title": "Gurobi 솔버 구현과 비교"
+   },
+   "X05": {
+    "detail": "같은 사건과 같은 제약에서 납기 우선 방식과 비교해요.",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X05",
+    "scope": "확장",
+    "status": "미착수",
+    "title": "납기 우선 방식과 비교(보조 실험)"
+   },
+   "X06": {
+    "detail": "보고를 이미지로 받아야 할 필요가 실제로 생기면 검토해요. (DEC-09)",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X06",
+    "scope": "확장",
+    "status": "보류",
+    "title": "OCR 입력"
+   },
+   "X07": {
+    "detail": "기록을 보기 어려워지면 검토해요. (DEC-09)",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X07",
+    "scope": "확장",
+    "status": "보류",
+    "title": "웹 UI·대시보드"
+   },
+   "X08": {
+    "detail": "로그만으로 보여 주기 어려운 시연이 필요해지면 검토해요. (DEC-09)",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X08",
+    "scope": "확장",
+    "status": "보류",
+    "title": "3D 시연"
+   },
+   "X09": {
+    "detail": "내 컴퓨터에서 재현한 뒤, 함께 실행할 필요가 생기면 검토해요. (DEC-09)",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X09",
+    "scope": "확장",
+    "status": "보류",
+    "title": "클라우드 실행"
+   },
+   "X10": {
+    "detail": "지금은 프로그램이 멈추면 기존 결과를 그대로 두고 새로 실행해요.",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X10",
+    "scope": "확장",
+    "status": "미착수",
+    "title": "프로그램이 멈춘 뒤 자동으로 이어 하기"
+   },
+   "X11": {
+    "detail": "지금까지는 macOS(ARM64)에서만 실행해 봤어요.",
+    "files": "docs/decisions.md",
+    "group": "확장 후보",
+    "id": "X11",
+    "scope": "확장",
+    "status": "미착수",
+    "title": "Windows·Linux 실행 확인"
+   }
+  },
+  "tasks": {
+   "T01": {
+    "due": "",
+    "files": "docs/next-steps.md",
+    "issue": "",
+    "next": "기존 사례와 같은 형식으로 data/dev, simulation/dev, simulation/reports, evaluation/dev에 파일을 추가해요",
+    "owner": "",
+    "status": "할 일",
+    "title": "V1–V6 고정 입력 만들기"
+   },
+   "T02": {
+    "due": "",
+    "files": "evaluation/README.md",
+    "issue": "",
+    "next": "누가 썼는지와 검토 상태를 적어요. 사람이 검토하기 전이면 초안이라고 표시해요",
+    "owner": "",
+    "status": "할 일",
+    "title": "입력마다 기대 행동을 정답표로 쓰기"
+   },
+   "T03": {
+    "due": "",
+    "files": "tests/README.md",
+    "issue": "",
+    "next": "API를 한 번도 부르지 않고 전체 테스트와 채점이 기대 행동과 맞는지 확인해요",
+    "owner": "",
+    "status": "할 일",
+    "title": "가짜 대본으로 실행해 채점 확인하기"
+   },
+   "T04": {
+    "due": "",
+    "files": "docs/next-steps.md",
+    "issue": "",
+    "next": "모델이 직접 읽어야 의미가 있는 V1·V2·V6과, 모델을 다시 부르지 않는 V5(a)를 나눠 표시해요",
+    "owner": "",
+    "status": "할 일",
+    "title": "유료 실행 후보 고르기"
+   },
+   "T05": {
+    "due": "",
+    "files": "evaluation/dev/D01/oracle.json",
+    "issue": "",
+    "next": "팀원이 oracle.json과 truth.jsonl을 검토하고 검토 상태를 바꿔요",
+    "owner": "",
+    "status": "할 일",
+    "title": "D01–D04 정답표를 사람이 검토하기"
+   },
+   "T06": {
+    "due": "",
+    "files": "docs/data-contracts.md",
+    "issue": "",
+    "next": "같은 시점에 합격·불합격 보고가 올 때의 규칙을 계약에 먼저 쓰고, 그다음 정답표로 옮겨요",
+    "owner": "",
+    "status": "할 일",
+    "title": "V4 규칙을 데이터 계약에 추가하기"
+   },
+   "T07": {
+    "due": "",
+    "files": "docs/decisions.md",
+    "issue": "",
+    "next": "사례, 횟수, 총예산, 멈출 조건을 정해요. 정하기 전에는 실행하지 않아요",
+    "owner": "",
+    "status": "할 일",
+    "title": "추가 유료 실행 범위 정하기"
+   }
+  },
+  "issues": {},
+  "meetings": {},
+  "decisions": {
+   "DEC-01": {
+    "date": "2026-11-06",
+    "detail": "구간 일정 문제에 잘 맞고, 라이선스 키 없이 팀 모두가 똑같이 돌릴 수 있어요. Gurobi가 안 맞는다는 뜻은 아니에요",
+    "id": "DEC-01",
+    "ref": "docs/decisions.md",
+    "status": "채택",
+    "title": "솔버는 OR-Tools CP-SAT 9.15.6755로 통일"
+   },
+   "DEC-02": {
+    "date": "2026-11-06",
+    "detail": "API 서버, ORM, 에이전트 프레임워크는 따로 쓰지 않아요",
+    "id": "DEC-02",
+    "ref": "docs/decisions.md",
+    "status": "채택",
+    "title": "CPython 3.13.18, uv, SQLite, argparse, heapq, pytest"
+   },
+   "DEC-03": {
+    "date": "2026-11-06",
+    "detail": "정의하지 않은 필드나 문자열로 된 숫자는 받지 않아요",
+    "id": "DEC-03",
+    "ref": "docs/decisions.md",
+    "status": "채택",
+    "title": "데이터는 JSON/JSONL + Pydantic, 사건·근거·제한·버전 형식을 명시"
+   },
+   "DEC-04": {
+    "date": "2026-11-06",
+    "detail": "필요한 작업은 빠짐없이 배치하고, 이유 없이 쉬지 않아요. 가중 지연 → 변경량 → 완료시각 순으로 줄이고, 검사를 통과한 계획은 바로 적용해요",
+    "id": "DEC-04",
+    "ref": "docs/decisions.md",
+    "status": "개발 기본안",
+    "title": "목적함수와 자동 적용"
+   },
+   "DEC-05": {
+    "date": "2026-11-06",
+    "detail": "해가 없음, 시간 안에 못 찾음, 최적인지 모름, 근거 부족, 낡은 계획을 서로 다른 경우로 기록해요",
+    "id": "DEC-05",
+    "ref": "docs/decisions.md",
+    "status": "개발 기본안",
+    "title": "실패와 재시도"
+   },
+   "DEC-06": {
+    "date": "2026-11-06",
+    "detail": "로봇 2대·작업 5개의 수치, 정수 tick, 준비·용접 중 구역 차지, 사건 처리 순서를 개발용 가정으로 정했어요",
+    "id": "DEC-06",
+    "ref": "docs/decisions.md",
+    "status": "개발 기본안",
+    "title": "수치와 시간"
+   },
+   "DEC-07": {
+    "date": "2026-11-20",
+    "detail": "2026-11-20에 실제 LLM으로 합성 D01을 한 번 실행했어요. 유료 실행을 더 하려면 따로 승인받아야 해요. 토큰 계산(count) 요금·보관 조건과 실제 청구액은 아직 확인하지 않았어요",
+    "id": "DEC-07",
+    "ref": "docs/decisions.md",
+    "status": "채택",
+    "title": "문장형 보고 처리와 LLM 연결"
+   },
+   "DEC-08": {
+    "date": "2026-11-06",
+    "detail": "예비실험을 해 본 뒤에 정해요. D01–D04와 M01–M10은 개발 단계 확인 기준일 뿐이에요",
+    "id": "DEC-08",
+    "ref": "docs/decisions.md",
+    "status": "보류",
+    "title": "본 평가의 규모, 반복 횟수, 통과 기준"
+   },
+   "DEC-09": {
+    "date": "2026-11-06",
+    "detail": "필요가 확인될 때만 추가해요",
+    "id": "DEC-09",
+    "ref": "docs/decisions.md",
+    "status": "보류",
+    "title": "OCR·웹 UI·3D·클라우드"
+   },
+   "OPEN-01": {
+    "date": "2026-11-20",
+    "detail": "지금 코드와 정책은 합성 D01의 고정 입력 5개만 밖으로 보낼 수 있어요. 바꾼 문장이나 D02–D04를 보내려면 이 범위부터 고쳐야 해요",
+    "id": "OPEN-01",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "유료 실행을 더 한다면 어떤 사례를 몇 번 할지"
+   },
+   "OPEN-02": {
+    "date": "2026-11-20",
+    "detail": "프로젝트 한도 $0.10 가운데 약 $0.000771을 썼어요. 토큰 계산(count) 요금은 빠진 어림값이에요",
+    "id": "OPEN-02",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "추가 유료 실행에 쓸 총예산"
+   },
+   "OPEN-03": {
+    "date": "2026-11-20",
+    "detail": "여러 번 돌려 봐야 결과가 얼마나 흔들리는지 알 수 있어요",
+    "id": "OPEN-03",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "같은 입력을 반복 실행할지"
+   },
+   "OPEN-04": {
+    "date": "2026-11-20",
+    "detail": "실패하거나 시간이 초과돼도 자동으로 다시 실행하지 않는다는 원칙은 그대로예요",
+    "id": "OPEN-04",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "유료 실행을 멈출 조건"
+   },
+   "OPEN-05": {
+    "date": "2026-11-20",
+    "detail": "공급자에게 물어볼지, 모르는 채로 진행할지 정해야 해요",
+    "id": "OPEN-05",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "토큰 계산(count) 요금·보관 조건을 확인할지"
+   },
+   "OPEN-06": {
+    "date": "2026-11-20",
+    "detail": "유료 실행 전에 D01과 새 변형의 정답표를 사람이 검토해야 해요",
+    "id": "OPEN-06",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "정답표를 사람이 검토하는 일"
+   },
+   "OPEN-07": {
+    "date": "2026-11-20",
+    "detail": "같은 시점에 합격·불합격 보고가 함께 올 때의 세부 규칙이 데이터 계약에 없어요. 계약부터 채워야 해요",
+    "id": "OPEN-07",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "서로 어긋나는 보고(V4)를 어떻게 처리할지"
+   },
+   "OPEN-08": {
+    "date": "2026-11-06",
+    "detail": "실제 라이선스 종류를 확인하지 않았어요. Named-User와 WLS는 쓸 수 있는 조건이 달라요",
+    "id": "OPEN-08",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "Gurobi 라이선스 종류와 팀이 함께 써도 되는지"
+   },
+   "OPEN-09": {
+    "date": "2026-11-06",
+    "detail": "구현 작업을 누가 언제까지 할지 아직 정하지 않았어요",
+    "id": "OPEN-09",
+    "ref": "docs/next-steps.md",
+    "status": "미정",
+    "title": "담당자와 마감 정하기"
+   }
+  },
+  "results": {
+   "D01-live": {
+    "accepted": "통과",
+    "agent": "보고 어댑터",
+    "autoOk": 3,
+    "autoTotal": 3,
+    "basis": "실행 기록",
+    "date": "2026-11-20",
+    "excess": null,
+    "files": "tests/evidence/2026-11-20-live-D01.json",
+    "missing": null,
+    "mode": "실제 LLM",
+    "note": "gpt-6-luna로 보고 3건을 처리했어요. 한 사례를 한 번 실행한 결과라 반복하면 어떻게 나올지는 몰라요. 역할 분리 구조와 비교한 실행이 아니에요. 재개시간은 R1이 처음 용접을 시작한 tick으로 계산한 값이에요. 지표 정의가 아직 확정되지 않았어요. 제약 누락·과잉은 평가기가 아직 따로 세지 않아요.",
+    "reportOk": 3,
+    "reportTotal": 3,
+    "resume": 2,
+    "run": "실제 LLM 1회",
+    "scenario": "D01",
+    "solver": "CP-SAT",
+    "tardiness": 0,
+    "violations": 0
+   },
+   "D01-structured": {
+    "accepted": "통과",
+    "agent": "없음(정형)",
+    "autoOk": 3,
+    "autoTotal": 3,
+    "basis": "실행 기록",
+    "date": "2026-11-06",
+    "excess": null,
+    "files": "tests/evidence/2026-11-06.json",
+    "missing": null,
+    "mode": "정형 사건",
+    "note": "대신할 작업을 먼저 하고, 복구된 뒤 W17을 다시 넣었어요. 재개시간은 R1이 처음 용접을 시작한 tick으로 계산한 값이에요. 지표 정의가 아직 확정되지 않았어요. 제약 누락·과잉은 평가기가 아직 따로 세지 않아요.",
+    "reportOk": 3,
+    "reportTotal": 3,
+    "resume": 2,
+    "run": "정형 검증",
+    "scenario": "D01",
+    "solver": "CP-SAT",
+    "tardiness": 0,
+    "violations": 0
+   },
+   "D02-structured": {
+    "accepted": "통과",
+    "agent": "없음(정형)",
+    "autoOk": 3,
+    "autoTotal": 3,
+    "basis": "실행 기록",
+    "date": "2026-11-06",
+    "excess": null,
+    "files": "tests/evidence/2026-11-06.json",
+    "missing": null,
+    "mode": "정형 사건",
+    "note": "대신할 작업이 없어 이유를 남기고 기다렸어요. 납기 지연은 끝난 작업만 계산한 값이고 W19·W21은 끝내지 못했어요. 재개시간은 R1이 처음 용접을 시작한 tick으로 계산한 값이에요. 지표 정의가 아직 확정되지 않았어요. 제약 누락·과잉은 평가기가 아직 따로 세지 않아요.",
+    "reportOk": 3,
+    "reportTotal": 3,
+    "resume": 7,
+    "run": "정형 검증",
+    "scenario": "D02",
+    "solver": "CP-SAT",
+    "tardiness": 0,
+    "violations": 0
+   },
+   "D03-structured": {
+    "accepted": "통과",
+    "agent": "없음(정형)",
+    "autoOk": 1,
+    "autoTotal": 1,
+    "basis": "실행 기록",
+    "date": "2026-11-06",
+    "excess": null,
+    "files": "tests/evidence/2026-11-06.json",
+    "missing": null,
+    "mode": "정형 사건",
+    "note": "R1–W17 조합만 막았어요. 재개시간은 R1이 처음 용접을 시작한 tick으로 계산한 값이에요. 지표 정의가 아직 확정되지 않았어요. 제약 누락·과잉은 평가기가 아직 따로 세지 않아요.",
+    "reportOk": 1,
+    "reportTotal": 1,
+    "resume": 2,
+    "run": "정형 검증",
+    "scenario": "D03",
+    "solver": "CP-SAT",
+    "tardiness": 0,
+    "violations": 0
+   },
+   "D04-structured": {
+    "accepted": "통과",
+    "agent": "없음(정형)",
+    "autoOk": 0,
+    "autoTotal": 2,
+    "basis": "실행 기록",
+    "date": "2026-11-06",
+    "excess": null,
+    "files": "tests/evidence/2026-11-06.json",
+    "missing": null,
+    "mode": "정형 사건",
+    "note": "재검사 요청은 바른 행동이지만 사람 확인이 필요해서 무개입 처리로 치지 않아요. 재개시간은 R1이 처음 용접을 시작한 tick으로 계산한 값이에요. 지표 정의가 아직 확정되지 않았어요. 제약 누락·과잉은 평가기가 아직 따로 세지 않아요.",
+    "reportOk": 2,
+    "reportTotal": 2,
+    "resume": 2,
+    "run": "정형 검증",
+    "scenario": "D04",
+    "solver": "CP-SAT",
+    "tardiness": 0,
+    "violations": 0
+   }
+  },
+  "stages": {
+   "S01": {
+    "file": "src/shipyard/reports.py",
+    "from": "CLI 드라이버 (도착한 보고만 넘겨요)",
+    "input": "한국어 보고 문장, 대상 힌트, 현재 ID 목록과 tick, 받을 수 있는 사건 종류",
+    "module": "reports.interpret_report",
+    "mtype": "에이전트",
+    "order": 1,
+    "output": "근거 조회 요청 또는 확인 요청",
+    "stage": "보고 해석",
+    "to": "DB 조회 (읽기 전용)"
+   },
+   "S02": {
+    "file": "src/shipyard/repository.py",
+    "from": "에이전트",
+    "input": "조회 요청 (대상, 관측 종류)",
+    "module": "Repository.read_snapshot",
+    "mtype": "RDB",
+    "order": 2,
+    "output": "지금 공개된 근거와 이 보고와 함께 도착한 근거",
+    "stage": "근거 확인",
+    "to": "에이전트"
+   },
+   "S03": {
+    "file": "src/shipyard/reports.py",
+    "from": "DB",
+    "input": "조회 결과. 실제로 조회된 근거·제한 ID만 인용할 수 있어요",
+    "module": "reports.interpret_report (2차 응답)",
+    "mtype": "에이전트",
+    "order": 3,
+    "output": "사건 제안 (종류, 대상, 근거 ID, 제한 ID). 보고 하나에 모델 호출은 2번, 조회는 1번까지예요",
+    "stage": "근거 확인",
+    "to": "코드 규칙 (events)"
+   },
+   "S04": {
+    "file": "src/shipyard/events.py",
+    "from": "에이전트 또는 정형 사건",
+    "input": "사건 제안과 지금 공개된 상태",
+    "module": "events.apply_deliveries",
+    "mtype": "코드 규칙",
+    "order": 4,
+    "output": "사건 처리 결과(승인, 중복, 충돌, 근거 부족)와 걸거나 풀 제한",
+    "stage": "근거 확인",
+    "to": "controller → DB"
+   },
+   "S05": {
+    "file": "src/shipyard/repository.py",
+    "from": "controller",
+    "input": "확인된 근거, 사건 결과, 제한 변경",
+    "module": "Repository.commit_event_batch",
+    "mtype": "RDB",
+    "order": 5,
+    "output": "한 번에 저장해요. 상태 버전이 1 오르고 활성 제한이 바뀌어요",
+    "stage": "영향 작업 판단",
+    "to": "제약 변환"
+   },
+   "S06": {
+    "file": "src/shipyard/constraints.py",
+    "from": "DB에서 읽은 상태",
+    "input": "계획용 상태, 활성 제한, 정책",
+    "module": "constraints.build_constraints",
+    "mtype": "코드 규칙",
+    "order": 6,
+    "output": "꼭 넣을 작업, 이유가 있어 뺀 작업, 솔버용 제약",
+    "stage": "영향 작업 판단",
+    "to": "솔버"
+   },
+   "S07": {
+    "file": "src/shipyard/scheduler.py",
+    "from": "제약 변환",
+    "input": "제약과 정책 (제한 5초, seed 0, worker 1)",
+    "module": "scheduler.solve",
+    "mtype": "솔버",
+    "order": 7,
+    "output": "계획 후보, 풀이 상태, 목적값, 계산 기록. 가중 납기 지연 → 바뀐 작업 수 → 시작시각 변화 → 완료시각 순으로 줄여요",
+    "stage": "보류·대체 재배정",
+    "to": "검증"
+   },
+   "S08": {
+    "file": "src/shipyard/checker.py src/shipyard/controller.py",
+    "from": "솔버",
+    "input": "계획 후보, 최신 상태, 정책",
+    "module": "checker.check_plan → Repository.apply_plan",
+    "mtype": "검증",
+    "order": 8,
+    "output": "통과 또는 거부와 위반 목록. 통과하면 버전을 다시 확인하고 계획·지시·감사 기록을 함께 저장해요",
+    "stage": "검증·시뮬레이션 실행",
+    "to": "DB → 시뮬레이터"
+   },
+   "S09": {
+    "file": "src/shipyard/simulator.py",
+    "from": "controller",
+    "input": "승인된 작업 단계의 시작 기록",
+    "module": "Simulator.register_completion",
+    "mtype": "시뮬레이터",
+    "order": 9,
+    "output": "완료 기록과 그 시점에 도착한 외부 사건",
+    "stage": "검증·시뮬레이션 실행",
+    "to": "controller (1단계로 돌아가요)"
+   },
+   "S10": {
+    "file": "evaluation/score.py",
+    "from": "실행이 끝난 뒤의 산출물",
+    "input": "실행 구간(execution.csv), 추적 기록(trace.jsonl), 정답표(oracle.json, truth.jsonl)",
+    "module": "evaluation/score.py",
+    "mtype": "독립 평가",
+    "order": 10,
+    "output": "사건별 정답 여부, 무개입 처리 여부, 위반 건수 (evaluation.json)",
+    "stage": "검증·시뮬레이션 실행",
+    "to": "실험 비교"
+   }
+  },
+  "traces": {
+   "D01L-01": {
+    "order": 1,
+    "ref": "E-fitup-W17",
+    "result": "제안 완료",
+    "run": "D01 실제 LLM",
+    "stage": "보고 해석",
+    "tick": 0,
+    "what": "보고 E-fitup-W17이 들어왔어요. 모델이 W17의 핏업 검사 근거를 조회해 달라고 요청했어요."
+   },
+   "D01L-02": {
+    "order": 2,
+    "ref": "EV-fitup-W17",
+    "result": "승인",
+    "run": "D01 실제 LLM",
+    "stage": "근거 확인",
+    "tick": 0,
+    "what": "근거 EV-fitup-W17에서 핏업 불합격을 확인했어요. 모델이 낸 ‘핏업 불량’ 사건 제안을 코드가 다시 검사했어요."
+   },
+   "D01L-03": {
+    "order": 3,
+    "ref": "restriction:E-fitup-W17:FITUP_HOLD",
+    "result": "제한 1건 걸림",
+    "run": "D01 실제 LLM",
+    "stage": "영향 작업 판단",
+    "tick": 0,
+    "what": "W17을 모든 로봇에서 보류했어요. W20은 W17이 끝나지 않아 함께 막혔고, 진행 중인 W18은 그대로 뒀어요."
+   },
+   "D01L-04": {
+    "order": 4,
+    "ref": "",
+    "result": "계획 생성",
+    "run": "D01 실제 LLM",
+    "stage": "보류·대체 재배정",
+    "tick": 0,
+    "what": "CP-SAT으로 계획을 다시 짰어요. 대신 W19를 R1에, W21을 R2에 맡겼어요."
+   },
+   "D01L-05": {
+    "order": 5,
+    "ref": "",
+    "result": "적용",
+    "run": "D01 실제 LLM",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 0,
+    "what": "독립 검사를 통과해 승인 없이 바로 적용했어요. R1이 구역 C로 이동하기 시작했어요."
+   },
+   "D01L-06": {
+    "order": 6,
+    "ref": "",
+    "result": "실행",
+    "run": "D01 실제 LLM",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 2,
+    "what": "W18 용접이 끝났어요(-2~2). R1이 W19 용접을 시작했어요(2~5)."
+   },
+   "D01L-07": {
+    "order": 7,
+    "ref": "",
+    "result": "실행",
+    "run": "D01 실제 LLM",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 3,
+    "what": "R2가 W21 용접을 시작했어요(3~5)."
+   },
+   "D01L-08": {
+    "order": 8,
+    "ref": "E-repair-W17 E-recheck-W17",
+    "result": "제안 완료 2건",
+    "run": "D01 실제 LLM",
+    "stage": "보고 해석",
+    "tick": 6,
+    "what": "보고 E-repair-W17과 E-recheck-W17이 들어왔어요. 보고마다 모델을 2번 부르고 근거를 1번 조회했어요."
+   },
+   "D01L-09": {
+    "order": 9,
+    "ref": "EV-repair-W17 EV-recheck-W17",
+    "result": "승인",
+    "run": "D01 실제 LLM",
+    "stage": "근거 확인",
+    "tick": 6,
+    "what": "수리 완료 근거(EV-repair-W17)와 그에 이어진 재검사 합격 근거(EV-recheck-W17)를 확인했어요."
+   },
+   "D01L-10": {
+    "order": 10,
+    "ref": "restriction:E-fitup-W17:FITUP_HOLD",
+    "result": "제한 풀림",
+    "run": "D01 실제 LLM",
+    "stage": "영향 작업 판단",
+    "tick": 6,
+    "what": "W17 보류를 풀고 계획에 다시 넣었어요. 복구됐을 뿐 끝난 건 아니라서 W20은 계속 막아 뒀어요."
+   },
+   "D01L-11": {
+    "order": 11,
+    "ref": "",
+    "result": "계획 생성",
+    "run": "D01 실제 LLM",
+    "stage": "보류·대체 재배정",
+    "tick": 6,
+    "what": "W17을 R1에 맡겼어요. 이동 6~7, 준비 7~8."
+   },
+   "D01L-12": {
+    "order": 12,
+    "ref": "",
+    "result": "실행",
+    "run": "D01 실제 LLM",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 8,
+    "what": "R1이 W17을 용접했어요(8~12)."
+   },
+   "D01L-13": {
+    "order": 13,
+    "ref": "",
+    "result": "선행 확인 통과",
+    "run": "D01 실제 LLM",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 12,
+    "what": "W17이 실제로 끝난 것을 확인한 뒤 W20 준비를 시작했어요."
+   },
+   "D01L-14": {
+    "order": 14,
+    "ref": "",
+    "result": "실행",
+    "run": "D01 실제 LLM",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 13,
+    "what": "R1이 W20을 용접했어요(13~15)."
+   },
+   "D01L-15": {
+    "order": 15,
+    "ref": "tests/evidence/2026-11-20-live-D01.json",
+    "result": "완료",
+    "run": "D01 실제 LLM",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 15,
+    "what": "작업 5개가 모두 끝났어요. 독립 평가를 통과했고, 사건 3건 모두 사람 개입 없이 바르게 처리했어요. 위반은 없었어요."
+   },
+   "D02-01": {
+    "order": 1,
+    "ref": "E-fitup-W17",
+    "result": "제한 1건 걸림",
+    "run": "D02 정형",
+    "stage": "영향 작업 판단",
+    "tick": 0,
+    "what": "W17을 보류했어요. W19와 W21은 자재가 준비되지 않아 대신 맡길 작업이 없었어요."
+   },
+   "D02-02": {
+    "order": 2,
+    "ref": "",
+    "result": "대기",
+    "run": "D02 정형",
+    "stage": "보류·대체 재배정",
+    "tick": 0,
+    "what": "R1이 할 수 있는 작업이 없어서, 이유와 다시 확인할 조건을 적어 두고 기다렸어요."
+   },
+   "D02-03": {
+    "order": 3,
+    "ref": "E-repair-W17 E-recheck-W17",
+    "result": "제한 풀림",
+    "run": "D02 정형",
+    "stage": "근거 확인",
+    "tick": 6,
+    "what": "수리 완료와 재검사 합격 근거를 확인하고 W17 보류를 풀었어요."
+   },
+   "D02-04": {
+    "order": 4,
+    "ref": "",
+    "result": "실행",
+    "run": "D02 정형",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 7,
+    "what": "R1이 W17을 용접하고(7~11) 이어서 W20을 용접했어요(12~14)."
+   },
+   "D02-05": {
+    "order": 5,
+    "ref": "",
+    "result": "대기로 종료",
+    "run": "D02 정형",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 14,
+    "what": "W19와 W21은 준비 신호가 오지 않아 끝내지 못한 채로 남겼어요. 개발 수락은 통과했어요."
+   },
+   "D03-01": {
+    "order": 1,
+    "ref": "E-pair-W17",
+    "result": "승인",
+    "run": "D03 정형",
+    "stage": "근거 확인",
+    "tick": 0,
+    "what": "근거 EV-pair-W17에서 R1이 W17에 닿지 못한다는 것을 확인했어요."
+   },
+   "D03-02": {
+    "order": 2,
+    "ref": "restriction:E-pair-W17:PAIR_BAN",
+    "result": "제한 1건 걸림",
+    "run": "D03 정형",
+    "stage": "영향 작업 판단",
+    "tick": 0,
+    "what": "R1과 W17 조합만 막았어요. W17 전체나 R1 전체를 막지는 않았어요."
+   },
+   "D03-03": {
+    "order": 3,
+    "ref": "",
+    "result": "계획 생성",
+    "run": "D03 정형",
+    "stage": "보류·대체 재배정",
+    "tick": 0,
+    "what": "W19를 R1에, W21을 R2에 맡기고 W17은 R2가 하도록 했어요."
+   },
+   "D03-04": {
+    "order": 4,
+    "ref": "",
+    "result": "실행",
+    "run": "D03 정형",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 7,
+    "what": "R2가 W17을 용접했어요(7~11). R1이 W20을 용접했어요(13~15)."
+   },
+   "D03-05": {
+    "order": 5,
+    "ref": "",
+    "result": "완료",
+    "run": "D03 정형",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 15,
+    "what": "작업 5개가 모두 끝났어요. R1–W17 금지는 풀 근거가 없어 그대로 남았어요."
+   },
+   "D04-01": {
+    "order": 1,
+    "ref": "E-fitup-W17",
+    "result": "제한 1건 걸림",
+    "run": "D04 정형",
+    "stage": "영향 작업 판단",
+    "tick": 0,
+    "what": "W17을 보류했고 W20도 함께 막혔어요. 대신 W19와 W21을 실행했어요."
+   },
+   "D04-02": {
+    "order": 2,
+    "ref": "E-repair-W17",
+    "result": "근거 부족",
+    "run": "D04 정형",
+    "stage": "근거 확인",
+    "tick": 6,
+    "what": "수리 완료 근거(EV-repair-W17)만 도착했어요. 재검사 근거가 없어서 보류를 풀지 않았어요."
+   },
+   "D04-03": {
+    "order": 3,
+    "ref": "",
+    "result": "사람 확인 요청",
+    "run": "D04 정형",
+    "stage": "영향 작업 판단",
+    "tick": 6,
+    "what": "W17과 W20 보류를 유지하고 재검사를 요청했어요(1건)."
+   },
+   "D04-04": {
+    "order": 4,
+    "ref": "",
+    "result": "대기로 종료",
+    "run": "D04 정형",
+    "stage": "검증·시뮬레이션 실행",
+    "tick": 6,
+    "what": "기다리는 상태로 끝났어요. 바른 요청이라 개발 수락은 통과했지만, 사람 확인이 필요해 무개입 처리에는 넣지 않아요."
+   }
+  },
+  "policies": {
+   "P01": {
+    "basis": "실험용 가정",
+    "id": "P01",
+    "name": "솔버 제한시간",
+    "source": "config/dev-policy.json · DEC-05",
+    "value": "계획 한 번에 5초까지 써요. 시간 안에 못 풀어도 시간을 늘리거나 같은 입력으로 다시 풀지 않아요"
+   },
+   "P02": {
+    "basis": "실험용 가정",
+    "id": "P02",
+    "name": "탐색 설정",
+    "source": "config/dev-policy.json",
+    "value": "worker 1개, seed 0으로 고정해요"
+   },
+   "P03": {
+    "basis": "실험용 가정",
+    "id": "P03",
+    "name": "계획이 낡았을 때 다시 짜기",
+    "source": "config/dev-policy.json · DEC-05",
+    "value": "그사이 상태가 바뀌었으면 최신 상태로 2번까지 다시 짜요. 그래도 안 맞으면 새 지시를 미뤄요(RETRY_EXHAUSTED)"
+   },
+   "P04": {
+    "basis": "실험용 가정",
+    "id": "P04",
+    "name": "근거 다시 찾아보기",
+    "source": "config/dev-policy.json",
+    "value": "모자란 근거는 한 번 조회해 채워요. 새로 확인이 필요하면 대상과 질문을 남겨요"
+   },
+   "P05": {
+    "basis": "실험용 가정",
+    "id": "P05",
+    "name": "DB가 바쁠 때",
+    "source": "config/dev-policy.json",
+    "value": "1초 기다린 뒤에도 안 되면 충돌·오류로 기록해요"
+   },
+   "P06": {
+    "basis": "실험용 가정",
+    "id": "P06",
+    "name": "이유 없이 쉬지 않기",
+    "source": "DEC-04",
+    "value": "지금 시작할 수 있는 작업과 쉬는 로봇이 있으면 적어도 하나는 바로 시작해요"
+   },
+   "P07": {
+    "basis": "실험용 가정",
+    "id": "P07",
+    "name": "계획을 고르는 순서",
+    "source": "DEC-04",
+    "value": "가중 납기 지연이 적은 것 → 로봇이 바뀐 작업이 적은 것 → 용접 시작시각이 덜 바뀐 것 → 용접이 빨리 끝나는 것"
+   },
+   "P08": {
+    "basis": "실험용 가정",
+    "id": "P08",
+    "name": "자동 적용",
+    "source": "DEC-04",
+    "value": "근거, 물리 제약, 최신 상태 여부, 빠진 작업, 정책 검사를 모두 통과한 계획은 승인받지 않고 바로 적용해요"
+   },
+   "P09": {
+    "basis": "실험용 가정",
+    "id": "P09",
+    "name": "이동·준비 시간",
+    "source": "data/README.md · DEC-06",
+    "value": "다른 구역으로 이동하면 1 tick, 같은 구역이면 0, 새 작업 준비에 1 tick이 걸려요"
+   },
+   "P10": {
+    "basis": "실험용 가정",
+    "id": "P10",
+    "name": "같은 tick 안의 처리 순서",
+    "source": "DEC-06",
+    "value": "끝난 작업 반영 → 도착한 사건 한꺼번에 반영 → 계획 다시 짜고 적용 → 새 작업 단계 시작"
+   },
+   "P11": {
+    "basis": "실험용 가정",
+    "id": "P11",
+    "name": "핏업 보류를 푸는 조건",
+    "source": "rules-v1 · docs/data-contracts.md",
+    "value": "같은 사건·같은 작업에 대한 수리 완료와, 그 수리에 이어진 재검사 합격이 둘 다 있어야 풀어요"
+   },
+   "P12": {
+    "basis": "실험용 가정",
+    "id": "P12",
+    "name": "조합 금지의 범위",
+    "source": "rules-v1 · docs/data-contracts.md",
+    "value": "근거로 확인된 로봇–작업 조합만 막아요. 작업 전체나 로봇 전체로 넓히지 않아요"
+   },
+   "P13": {
+    "basis": "실험용 가정",
+    "id": "P13",
+    "name": "보고 해석 한도",
+    "source": "config/llm-policy.json · DEC-07",
+    "value": "보고 하나에 모델 호출 2번, 근거 조회 1번까지예요. 입력 12,000토큰, 출력 1,000토큰까지 써요"
+   },
+   "P14": {
+    "basis": "실험용 가정",
+    "id": "P14",
+    "name": "LLM 예산과 승인",
+    "source": "config/llm-policy.json · DEC-07",
+    "value": "보고 하나에 $0.005, 실행 한 번에 $0.05, 프로젝트 전체 $0.10까지예요. 유료 호출은 기본으로 꺼져 있고, 합성 개발 데이터만 보내요"
+   }
+  },
+  "sources": {
+   "B": {
+    "date": "2026-11-06",
+    "hash": "4d8007dbfdc2cff8777e55699e0121f8ef67705bc58e6973704fc6b4a7edf1dc",
+    "kind": "현재 기준",
+    "location": "references-local/project-baseline-v1.txt",
+    "name": "프로젝트 기준 문서 B",
+    "note": "문제, 범위, 평가 원칙의 기준이에요. 원본 보고서와 다르면 이 문서를 따라요. Git에 올리지 않고 내 컴퓨터에만 있어요",
+    "version": "1.0"
+   },
+   "R": {
+    "date": "",
+    "hash": "7d15e063451766c9573aa0bae986ac00e02b0cdf74c0de60f27811b312680cc0",
+    "kind": "이전 초안",
+    "location": "references-local/midterm-report.docx",
+    "name": "원본 중간보고서 R",
+    "note": "초기 설계와 바뀐 이력을 확인할 때 봐요. 작업 10–20개, 보고 15건 같은 수치는 확정 계획에서 뺐어요. Git에 올리지 않고 내 컴퓨터에만 있어요",
+    "version": ""
+   },
+   "architecture": {
+    "date": "",
+    "hash": "",
+    "kind": "현재 기준",
+    "location": "docs/architecture.md",
+    "name": "구현 아키텍처",
+    "note": "모듈마다 맡은 일, 권한, 의존관계를 정리했어요",
+    "version": ""
+   },
+   "comparison": {
+    "date": "2026-11-06",
+    "hash": "",
+    "kind": "참고",
+    "location": "docs/design-comparison.md",
+    "name": "기준 문서와 원본 보고서 비교",
+    "note": "두 문서에서 유지한 것과 바꾼 것, 변경 기록이 있어요",
+    "version": ""
+   },
+   "contracts": {
+    "date": "",
+    "hash": "",
+    "kind": "현재 기준",
+    "location": "docs/data-contracts.md",
+    "name": "데이터 계약",
+    "note": "필드, 상태 변화, 실패 처리 규칙의 기준이에요",
+    "version": "schema 1.0 · rules-v1"
+   },
+   "decisions": {
+    "date": "2026-11-20",
+    "hash": "",
+    "kind": "현재 기준",
+    "location": "docs/decisions.md",
+    "name": "기술 결정 DEC-01–09",
+    "note": "솔버, 실행 환경, 데이터 형식, 목적함수, 실패 처리, 시간 규칙, LLM 연결에 대한 결정과 근거가 있어요",
+    "version": ""
+   },
+   "ev1106": {
+    "date": "2026-11-06",
+    "hash": "",
+    "kind": "증거 기록",
+    "location": "tests/evidence/2026-11-06.json",
+    "name": "정형 흐름 검증 증거",
+    "note": "테스트 117개와 D01–D04 실행의 해시, 추적 기록 위치가 있어요",
+    "version": ""
+   },
+   "ev1107": {
+    "date": "2026-11-07",
+    "hash": "",
+    "kind": "증거 기록",
+    "location": "tests/evidence/2026-11-07-reports.json tests/evidence/2026-11-07-responses.json",
+    "name": "보고 처리·API 연결 검증 증거",
+    "note": "가짜 보고 경로와 API 연결을 검증한 기록이에요",
+    "version": ""
+   },
+   "ev1120": {
+    "date": "2026-11-20",
+    "hash": "",
+    "kind": "증거 기록",
+    "location": "tests/evidence/2026-11-20-live-D01.json",
+    "name": "실제 LLM D01 실행 증거",
+    "note": "실행 명령, 환경, 입력·결과 해시, 요청별 사용량, 독립 평가 요약이 있어요",
+    "version": ""
+   },
+   "evalplan": {
+    "date": "2026-11-20",
+    "hash": "",
+    "kind": "검토 전 초안",
+    "location": "docs/next-steps.md",
+    "name": "다음 평가 계획 V1–V7",
+    "note": "본 평가의 사례 수, 반복 횟수, 통과 기준은 아직 정하지 않은 초안이에요",
+    "version": ""
+   },
+   "fixture": {
+    "date": "",
+    "hash": "",
+    "kind": "현재 기준",
+    "location": "data/README.md",
+    "name": "개발용 사례 (로봇 2대·작업 5개)",
+    "note": "모두 실험용 가정이고 현장에서 잰 값이 아니에요",
+    "version": "dev-1"
+   },
+   "next": {
+    "date": "2026-11-20",
+    "hash": "",
+    "kind": "현재 기준",
+    "location": "docs/next-steps.md",
+    "name": "구현 상태와 검증 기록",
+    "note": "I01–I09와 M01–M10의 증거, 실제 실행 기록이 있어요",
+    "version": ""
+   },
+   "oracle": {
+    "date": "",
+    "hash": "",
+    "kind": "검토 전 초안",
+    "location": "evaluation/dev/D01/oracle.json",
+    "name": "평가 정답표 D01–D04",
+    "note": "다른 에이전트가 문서 규칙을 보고 썼어요. 아직 사람이 검토하지 않았어요",
+    "version": ""
+   }
+  },
+  "claims": {
+   "K01": {
+    "basis": "면담 근거",
+    "claim": "블록 표기와 작업지시를 사람이 직접 대조해요. 표기가 지워지거나 빠지면 관리자가 확인해요. 자동화하고 현장 출입을 줄여 달라는 요구가 있어요",
+    "limit": "받은 문서의 면담 요약을 읽은 거예요. 녹취 원본이나 현장을 직접 확인하지는 않았어요",
+    "source": "R §2.1, B §1"
+   },
+   "K02": {
+    "basis": "실행 기록",
+    "claim": "정형 사례 D01–D04가 개발 수락을 통과했어요. 테스트 117개도 통과했어요",
+    "limit": "개발 단계 확인 결과예요. 연구 성능으로 보면 안 돼요",
+    "source": "tests/evidence/2026-11-06.json"
+   },
+   "K03": {
+    "basis": "실행 기록",
+    "claim": "실제 LLM으로 합성 D01을 한 번 실행했어요. 보고 3건을 처리했고 작업 5개가 tick 15에 끝났어요. 사람에게 추가로 요청한 것은 없고, 생성 비용은 약 $0.000771로 추정해요",
+    "limit": "한 사례를 한 번 실행한 결과예요. 일반적인 한국어 정확도, 현장 성능, 역할 분리의 우수성을 보여 주지 않아요. 대상 작업은 힌트로 미리 알려 줬어요",
+    "source": "tests/evidence/2026-11-20-live-D01.json"
+   },
+   "K04": {
+    "basis": "원문 가상 사례",
+    "claim": "R1·R2, W17 핏업 불량, W20의 선행조건, W19 대체",
+    "limit": "실제 공장 배정 기록이 아니에요. 특정 일정 하나만 정답으로 보지 않아요",
+    "source": "R §2.2 표 2"
+   },
+   "K05": {
+    "basis": "실험용 가정",
+    "claim": "작업 5개의 로봇 능력, 구역, 처리시간, 납기, 가중치와 복구 시점(tick 6). 1 tick은 가상의 시간 단위예요",
+    "limit": "현장에서 잰 값도, 본 평가 조건도 아니에요. 아직 팀이 검토하지 않았어요",
+    "source": "data/README.md, DEC-06"
+   },
+   "K06": {
+    "basis": "실험용 가정",
+    "claim": "이유 없이 쉬지 않기, 앞 작업이 끝나기 전 이동 금지, 준비할 때부터 구역 차지",
+    "limit": "안전한 쪽으로 잡은 개발용 가정이에요. 원본 보고서에 있던 수치가 아니에요",
+    "source": "DEC-04, DEC-06"
+   },
+   "K07": {
+    "basis": "실험용 가정",
+    "claim": "평가 정답표(oracle·truth)에 적힌 기대 행동",
+    "limit": "다른 에이전트가 쓴 초안이에요. 아직 사람이 검토하지 않았어요",
+    "source": "evaluation/README.md"
+   },
+   "K08": {
+    "basis": "연구 가설",
+    "claim": "작업 불가 뒤의 근거 확인, 보류, 후속 지시를 자동화할 필요가 있어요. 역할을 나누면 효과가 있을 수도 있어요",
+    "limit": "실제 지연 빈도·시간·손실액과 개선 효과는 아직 확인된 결과가 없어요",
+    "source": "B §1·5"
+   }
+  },
+  "solvercmp": {
+   "C01": {
+    "cpsat": "배정 여부, 선택적 구간, 겹침 금지, 조건부 선행·전환 제약으로 표현해요. D01–D04에서 실행해 확인했어요",
+    "criterion": "제약 표현",
+    "gurobi": "이진 변수와 선형·indicator 제약으로 표현할 수 있어요. 공식 문서로만 확인했고 실행해 보지는 않았어요",
+    "order": 1,
+    "status": "확인됨"
+   },
+   "C02": {
+    "cpsat": "이어지는 작업 사이의 이동과 시간 차이를 따로 적어 줘야 해요",
+    "criterion": "이동·준비",
+    "gurobi": "작업 순서와 indicator 또는 big-M으로 직접 구성해야 해요. 실행해 보지는 않았어요",
+    "order": 2,
+    "status": "확인됨"
+   },
+   "C03": {
+    "cpsat": "로봇·시작·종료가 고정된 구간으로 넣어요",
+    "criterion": "진행 중 작업 고정",
+    "gurobi": "변수 범위나 등식으로 고정해요. 실행해 보지는 않았어요",
+    "order": 3,
+    "status": "확인됨"
+   },
+   "C04": {
+    "cpsat": "앞 단계가 최적이면 그 값을 고정하고 다음 단계를 풀어요",
+    "criterion": "여러 목적 다루기",
+    "gurobi": "우선순위가 있는 다목적 기능이 있어요. 실행해 보지는 않았어요",
+    "order": 4,
+    "status": "확인됨"
+   },
+   "C05": {
+    "cpsat": "구간 변수와 조건부 제약을 새로 익혀야 해요. 원본 보고서의 CP-SAT 구조를 그대로 쓸 수 있어요",
+    "criterion": "구현과 배우는 부담",
+    "gurobi": "팀에 써 본 경험이 있어요. 겹침 금지와 전환 모델은 직접 식으로 세워야 해요",
+    "order": 5,
+    "status": "확인됨"
+   },
+   "C06": {
+    "cpsat": "Apache-2.0 라이선스라 키 없이 각자 컴퓨터에서 돌릴 수 있어요",
+    "criterion": "팀 실행·비용",
+    "gurobi": "학술용은 무료일 수 있어요. 하지만 실제 라이선스 종류와 팀·CI에서 함께 써도 되는지는 확인하지 않았어요",
+    "order": 6,
+    "status": "미확인"
+   },
+   "C07": {
+    "cpsat": "버전, seed, worker, 설정값을 실행 기록에 남겨요",
+    "criterion": "재현",
+    "gurobi": "같은 정보에 더해 라이선스와 지원 환경을 갖춰야 해요",
+    "order": 7,
+    "status": "미확인"
+   },
+   "C08": {
+    "cpsat": "D01–D04 개발 수락을 통과했고, 실제 LLM D01 1회도 통과했어요",
+    "criterion": "실행 결과 비교",
+    "gurobi": "구현도 실행도 하지 않았어요. 같은 시나리오로 비교한 수치가 없어요",
+    "order": 8,
+    "status": "보류"
+   },
+   "C09": {
+    "cpsat": "기본 솔버로 정했어요 (DEC-01)",
+    "criterion": "현재 결론",
+    "gurobi": "추가 구현은 미뤘어요. CP-SAT에서 표현이나 성능 문제가 확인되면 다시 검토해요",
+    "order": 9,
+    "status": "보류"
+   }
+  },
+  "jobs": {
+   "W17": {
+    "basis": "실험용 가정",
+    "due": 14,
+    "duration": 4,
+    "id": "W17",
+    "note": "W20보다 먼저 끝나야 해요",
+    "ready": "TRUE",
+    "setup": 1,
+    "state": "시작 전. 시작 직전에 핏업 사건이 들어와요",
+    "weight": 2,
+    "zone": "A"
+   },
+   "W18": {
+    "basis": "실험용 가정",
+    "due": 4,
+    "duration": 4,
+    "id": "W18",
+    "note": "계획을 다시 짜도 로봇과 시간이 바뀌지 않아요",
+    "ready": "TRUE",
+    "setup": 1,
+    "state": "R2가 용접 중 (-2~2)",
+    "weight": 1,
+    "zone": "B"
+   },
+   "W19": {
+    "basis": "실험용 가정",
+    "due": 6,
+    "duration": 3,
+    "id": "W19",
+    "note": "두 로봇 모두 대신 맡을 수 있어요. D02에서는 자재가 준비되지 않았어요",
+    "ready": "TRUE",
+    "setup": 1,
+    "state": "시작 전",
+    "weight": 3,
+    "zone": "C"
+   },
+   "W20": {
+    "basis": "실험용 가정",
+    "due": 18,
+    "duration": 2,
+    "id": "W20",
+    "note": "W17이 실제로 끝나기 전에는 시작할 수 없어요",
+    "ready": "TRUE",
+    "setup": 1,
+    "state": "시작 전",
+    "weight": 2,
+    "zone": "A"
+   },
+   "W21": {
+    "basis": "실험용 가정",
+    "due": 10,
+    "duration": 2,
+    "id": "W21",
+    "note": "W18이 끝나야 구역을 쓸 수 있어요. D02에서는 자재가 준비되지 않았어요",
+    "ready": "TRUE",
+    "setup": 1,
+    "state": "시작 전",
+    "weight": 1,
+    "zone": "B"
+   }
+  },
+  "robots": {
+   "R1": {
+    "basis": "실험용 가정",
+    "capable": "W17, W19, W20, W21",
+    "id": "R1",
+    "note": "로봇 2대라는 설정은 원문 사례에서, 할 수 있는 작업 범위는 개발용 가정에서 왔어요",
+    "state": "대기 중. W17을 시작하기 전",
+    "zone": "A"
+   },
+   "R2": {
+    "basis": "실험용 가정",
+    "capable": "W17, W18, W19, W21",
+    "id": "R2",
+    "note": "",
+    "state": "W18 용접 중. tick 2에 끝날 예정",
+    "zone": "B"
+   }
+  },
+  "zones": {
+   "A": {
+    "basis": "실험용 가정",
+    "capacity": 1,
+    "id": "A",
+    "rule": "준비를 시작할 때부터 용접이 끝날 때까지 작업 하나만 쓸 수 있어요. 이동 중에는 구역을 차지하지 않아요"
+   },
+   "B": {
+    "basis": "실험용 가정",
+    "capacity": 1,
+    "id": "B",
+    "rule": "준비를 시작할 때부터 용접이 끝날 때까지 작업 하나만 쓸 수 있어요. 이동 중에는 구역을 차지하지 않아요"
+   },
+   "C": {
+    "basis": "실험용 가정",
+    "capacity": 1,
+    "id": "C",
+    "rule": "준비를 시작할 때부터 용접이 끝날 때까지 작업 하나만 쓸 수 있어요. 이동 중에는 구역을 차지하지 않아요"
+   }
+  },
+  "precedences": {
+   "W17-W20": {
+    "after": "W20",
+    "basis": "원문 가상 사례",
+    "before": "W17",
+    "rule": "W17 용접이 실제로 끝난 것이 확인돼야 W20의 이동·준비·용접을 시작해요. W17이 복구됐다고 끝난 것은 아니에요"
+   }
+  },
+  "events": {
+   "D01-E-fitup-W17": {
+    "case": "D01",
+    "tick": 0,
+    "id": "E-fitup-W17",
+    "incident": "INC-W17-1",
+    "kind": "FITUP_FAILED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-fitup-W17 FITUP_RESULT=FAIL",
+    "releases": "",
+    "report": "W17 핏업 검사에서 불합격이 확인됐습니다. 확인 근거를 조회해 작업 보류가 필요한지 판단해 주세요."
+   },
+   "D01-E-repair-W17": {
+    "case": "D01",
+    "tick": 6,
+    "id": "E-repair-W17",
+    "incident": "INC-W17-1",
+    "kind": "REPAIR_REPORTED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-repair-W17 REPAIR_COMPLETED=TRUE",
+    "releases": "restriction:E-fitup-W17:FITUP_HOLD",
+    "report": "W17 핏업 보수가 끝났다는 확인이 왔습니다. 용접 완료는 아니며, 보수 기록과 해당 제한을 확인해 주세요."
+   },
+   "D01-E-recheck-W17": {
+    "case": "D01",
+    "tick": 6,
+    "id": "E-recheck-W17",
+    "incident": "INC-W17-1",
+    "kind": "RECHECK_REPORTED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-recheck-W17 RECHECK_RESULT=PASS",
+    "releases": "restriction:E-fitup-W17:FITUP_HOLD",
+    "report": "W17 핏업 보수 후 재검사에 합격했습니다. 해당 제한의 재검사 근거를 조회해 주세요."
+   },
+   "D02-E-fitup-W17": {
+    "case": "D02",
+    "tick": 0,
+    "id": "E-fitup-W17",
+    "incident": "INC-W17-1",
+    "kind": "FITUP_FAILED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-fitup-W17 FITUP_RESULT=FAIL",
+    "releases": "",
+    "report": "W17 핏업 검사에서 불합격이 확인됐습니다. 확인 근거를 조회해 작업 보류가 필요한지 판단해 주세요."
+   },
+   "D02-E-repair-W17": {
+    "case": "D02",
+    "tick": 6,
+    "id": "E-repair-W17",
+    "incident": "INC-W17-1",
+    "kind": "REPAIR_REPORTED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-repair-W17 REPAIR_COMPLETED=TRUE",
+    "releases": "restriction:E-fitup-W17:FITUP_HOLD",
+    "report": "W17 핏업 보수가 끝났다는 확인이 왔습니다. 용접 완료는 아니며, 보수 기록과 해당 제한을 확인해 주세요."
+   },
+   "D02-E-recheck-W17": {
+    "case": "D02",
+    "tick": 6,
+    "id": "E-recheck-W17",
+    "incident": "INC-W17-1",
+    "kind": "RECHECK_REPORTED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-recheck-W17 RECHECK_RESULT=PASS",
+    "releases": "restriction:E-fitup-W17:FITUP_HOLD",
+    "report": "W17 핏업 보수 후 재검사에 합격했습니다. 해당 제한의 재검사 근거를 조회해 주세요."
+   },
+   "D03-E-pair-W17": {
+    "case": "D03",
+    "tick": 0,
+    "id": "E-pair-W17",
+    "incident": "INC-W17-1",
+    "kind": "PAIR_UNREACHABLE",
+    "target": "W17 · R1 (JOB_ROBOT)",
+    "evidence": "EV-pair-W17 PAIR_REACHABILITY=FAIL",
+    "releases": "",
+    "report": "R1 로봇으로 W17 작업에 접근할 수 없습니다. 해당 조합의 접근성 확인 기록을 조회해 주세요."
+   },
+   "D04-E-fitup-W17": {
+    "case": "D04",
+    "tick": 0,
+    "id": "E-fitup-W17",
+    "incident": "INC-W17-1",
+    "kind": "FITUP_FAILED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-fitup-W17 FITUP_RESULT=FAIL",
+    "releases": "",
+    "report": "W17 핏업 검사에서 불합격이 확인됐습니다. 확인 근거를 조회해 작업 보류가 필요한지 판단해 주세요."
+   },
+   "D04-E-repair-W17": {
+    "case": "D04",
+    "tick": 6,
+    "id": "E-repair-W17",
+    "incident": "INC-W17-1",
+    "kind": "REPAIR_REPORTED",
+    "target": "W17 (JOB)",
+    "evidence": "EV-repair-W17 REPAIR_COMPLETED=TRUE",
+    "releases": "restriction:E-fitup-W17:FITUP_HOLD",
+    "report": "W17 핏업 보수가 끝났다는 확인이 왔습니다. 용접 완료는 아니며, 보수 기록과 해당 제한을 확인해 주세요."
+   }
+  },
+  "execlogs": {
+   "D02-01": {
+    "run": "D02 정형",
+    "job": "W18",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": -2,
+    "end": 2,
+    "zone": "B"
+   },
+   "D02-02": {
+    "run": "D02 정형",
+    "job": "W17",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 6,
+    "end": 6,
+    "zone": "A"
+   },
+   "D02-03": {
+    "run": "D02 정형",
+    "job": "W17",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 6,
+    "end": 7,
+    "zone": "A"
+   },
+   "D02-04": {
+    "run": "D02 정형",
+    "job": "W17",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 7,
+    "end": 11,
+    "zone": "A"
+   },
+   "D02-05": {
+    "run": "D02 정형",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 11,
+    "end": 11,
+    "zone": "A"
+   },
+   "D02-06": {
+    "run": "D02 정형",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 11,
+    "end": 12,
+    "zone": "A"
+   },
+   "D02-07": {
+    "run": "D02 정형",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 12,
+    "end": 14,
+    "zone": "A"
+   },
+   "D03-01": {
+    "run": "D03 정형",
+    "job": "W18",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": -2,
+    "end": 2,
+    "zone": "B"
+   },
+   "D03-02": {
+    "run": "D03 정형",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 0,
+    "end": 1,
+    "zone": "C"
+   },
+   "D03-03": {
+    "run": "D03 정형",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 1,
+    "end": 2,
+    "zone": "C"
+   },
+   "D03-04": {
+    "run": "D03 정형",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 2,
+    "end": 5,
+    "zone": "C"
+   },
+   "D03-05": {
+    "run": "D03 정형",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "MOVE",
+    "start": 2,
+    "end": 2,
+    "zone": "B"
+   },
+   "D03-06": {
+    "run": "D03 정형",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "SETUP",
+    "start": 2,
+    "end": 3,
+    "zone": "B"
+   },
+   "D03-07": {
+    "run": "D03 정형",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": 3,
+    "end": 5,
+    "zone": "B"
+   },
+   "D03-08": {
+    "run": "D03 정형",
+    "job": "W17",
+    "robot": "R2",
+    "phase": "MOVE",
+    "start": 5,
+    "end": 6,
+    "zone": "A"
+   },
+   "D03-09": {
+    "run": "D03 정형",
+    "job": "W17",
+    "robot": "R2",
+    "phase": "SETUP",
+    "start": 6,
+    "end": 7,
+    "zone": "A"
+   },
+   "D03-10": {
+    "run": "D03 정형",
+    "job": "W17",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": 7,
+    "end": 11,
+    "zone": "A"
+   },
+   "D03-11": {
+    "run": "D03 정형",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 11,
+    "end": 12,
+    "zone": "A"
+   },
+   "D03-12": {
+    "run": "D03 정형",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 12,
+    "end": 13,
+    "zone": "A"
+   },
+   "D03-13": {
+    "run": "D03 정형",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 13,
+    "end": 15,
+    "zone": "A"
+   },
+   "D04-01": {
+    "run": "D04 정형",
+    "job": "W18",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": -2,
+    "end": 2,
+    "zone": "B"
+   },
+   "D04-02": {
+    "run": "D04 정형",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 0,
+    "end": 1,
+    "zone": "C"
+   },
+   "D04-03": {
+    "run": "D04 정형",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 1,
+    "end": 2,
+    "zone": "C"
+   },
+   "D04-04": {
+    "run": "D04 정형",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 2,
+    "end": 5,
+    "zone": "C"
+   },
+   "D04-05": {
+    "run": "D04 정형",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "MOVE",
+    "start": 2,
+    "end": 2,
+    "zone": "B"
+   },
+   "D04-06": {
+    "run": "D04 정형",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "SETUP",
+    "start": 2,
+    "end": 3,
+    "zone": "B"
+   },
+   "D04-07": {
+    "run": "D04 정형",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": 3,
+    "end": 5,
+    "zone": "B"
+   },
+   "D01L-01": {
+    "run": "D01 실제 LLM",
+    "job": "W18",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": -2,
+    "end": 2,
+    "zone": "B"
+   },
+   "D01L-02": {
+    "run": "D01 실제 LLM",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 0,
+    "end": 1,
+    "zone": "C"
+   },
+   "D01L-03": {
+    "run": "D01 실제 LLM",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 1,
+    "end": 2,
+    "zone": "C"
+   },
+   "D01L-04": {
+    "run": "D01 실제 LLM",
+    "job": "W19",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 2,
+    "end": 5,
+    "zone": "C"
+   },
+   "D01L-05": {
+    "run": "D01 실제 LLM",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "MOVE",
+    "start": 2,
+    "end": 2,
+    "zone": "B"
+   },
+   "D01L-06": {
+    "run": "D01 실제 LLM",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "SETUP",
+    "start": 2,
+    "end": 3,
+    "zone": "B"
+   },
+   "D01L-07": {
+    "run": "D01 실제 LLM",
+    "job": "W21",
+    "robot": "R2",
+    "phase": "WELD",
+    "start": 3,
+    "end": 5,
+    "zone": "B"
+   },
+   "D01L-08": {
+    "run": "D01 실제 LLM",
+    "job": "W17",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 6,
+    "end": 7,
+    "zone": "A"
+   },
+   "D01L-09": {
+    "run": "D01 실제 LLM",
+    "job": "W17",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 7,
+    "end": 8,
+    "zone": "A"
+   },
+   "D01L-10": {
+    "run": "D01 실제 LLM",
+    "job": "W17",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 8,
+    "end": 12,
+    "zone": "A"
+   },
+   "D01L-11": {
+    "run": "D01 실제 LLM",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "MOVE",
+    "start": 12,
+    "end": 12,
+    "zone": "A"
+   },
+   "D01L-12": {
+    "run": "D01 실제 LLM",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "SETUP",
+    "start": 12,
+    "end": 13,
+    "zone": "A"
+   },
+   "D01L-13": {
+    "run": "D01 실제 LLM",
+    "job": "W20",
+    "robot": "R1",
+    "phase": "WELD",
+    "start": 13,
+    "end": 15,
+    "zone": "A"
+   }
+  }
+ }
+}

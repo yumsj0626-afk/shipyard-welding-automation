@@ -35,3 +35,6 @@ coverage/
 
 # Local approved LLM policy (project identifier and consent state)
 /config/llm-policy.local.json
+
+# Google Drive OAuth client and login token for board uploads
+/config/drive-*.local.json
