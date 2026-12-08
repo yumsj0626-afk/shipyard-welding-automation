@@ -389,7 +389,11 @@ class ResponsesReportModel:
             self._fail("INVALID_MODEL_RESPONSE","INVALID_FUNCTION_ARGUMENTS")
         if reply.action!=call["name"]:
             self._fail("INVALID_MODEL_RESPONSE","FUNCTION_ACTION_MISMATCH")
-        if isinstance(reply, RuleProposalReply) and not reply.rule_refs and state["must_cite"]:
+        # Only the proposal that is used must cite: B3's first proposal still goes to self-review,
+        # just as C's verify output is not checked until the coordinator answers.
+        final = (state["split"] or state.get("pending") == "propose"
+                 or self.policy.max_model_calls_per_report <= MAX_MODEL_CALLS)
+        if isinstance(reply, RuleProposalReply) and not reply.rule_refs and state["must_cite"] and final:
             self._fail("INVALID_MODEL_RESPONSE", "MISSING_RULE_CITATION")
         if not state["split"] and reply.action in {"lookup_evidence","propose"}:
             state["history"]=[*payload["input"],*output]

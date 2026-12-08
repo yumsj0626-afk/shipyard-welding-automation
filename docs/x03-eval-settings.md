@@ -72,13 +72,13 @@
 | 비용·시간 | 생성 비용 추정(micro-USD), 요청 수, count 토큰, 실행 시간 | manifest `llm`, `started_at`·`finished_at` |
 | 실패 유형 | 거부 코드와 단계(`MODEL_TIMEOUT`, `MISSING_RULE_CITATION`, clarify 사유 `NEED_NEW_OBSERVATION` 등) | `trace.jsonl` |
 
-구성별로 통과 수 n/N과 Wilson 95% 구간을 내고, 사례별 표를 함께 싣는다. 집계는 X01 세션의 `evaluation/compare_arms.py`로 한다.
+구성별로 통과 수 n/N과 Wilson 95% 구간을 내고, 사례별 표를 함께 싣는다. 집계는 `evaluation/compare_arms.py`로 한다. 입력 방식(`report_mode`), 결과 DB 사용 여부, 소스 해시, 조항 해시가 섞이거나 한 구성 안에서 프롬프트 버전이 섞이면 집계를 거부한다. 그래서 fake 시험 실행이나 프롬프트를 고치기 전의 실행이 본 실행과 함께 집계되지 않는다.
 
 ## 6. 실패와 중단
 
 - 자동 재실행은 없다(현재 원칙 유지).
 - 모델 응답 형식 오류, 거부, 시간 초과(`MODEL_TIMEOUT`)는 **그 구성의 실패**로 센다. 구성의 동작이 낳은 결과이기 때문이다.
-- ☐ 공급자 쪽 오류(네트워크 끊김, 5xx, 한도 초과처럼 구성과 무관한 오류)는 분모에서 빼고 따로 적는다. 같은 조건에서 새 폴더 이름으로 1회만 다시 실행한다.
+- ☐ 공급자 쪽 오류(네트워크 끊김, 5xx, 한도 초과처럼 구성과 무관한 오류)는 분모에서 빼고 따로 적는다. 같은 조건에서 새 폴더 이름으로 1회만 다시 실행한다. 보고 상태가 `MODEL_RATE_LIMIT`, `MODEL_SERVICE_ERROR`, `MODEL_CONNECTION_ERROR`, `MODEL_QUOTA_ERROR`, `MODEL_AUTH_ERROR`, `MODEL_SESSION_STOPPED`인 실행이 여기에 해당한다. `compare_arms.py`는 이를 가리지 않으므로, 그 폴더는 집계에 넘기지 않고 사유와 함께 별도 표로 적는다.
 - 원장 상한에 닿으면 그 자리에서 멈추고, 남은 실행은 사용자 승인을 새로 받은 뒤에 한다.
 
 ## 7. 예산

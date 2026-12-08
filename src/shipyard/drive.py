@@ -22,8 +22,9 @@ FOLDER_TYPE = 'application/vnd.google-apps.folder'
 ALL_DRIVES = {'supportsAllDrives': 'true', 'includeItemsFromAllDrives': 'true'}
 # 드라이브 검색식에 그대로 들어가므로 따옴표·공백이 없는 이름만 받는다
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}')
-# 실행 기록을 넘어서는 값(로컬 정책·패키지 목록·LLM 사용량)과 로컬 절대 경로가 든 값(command·argv)은 올리지 않는다
-MANIFEST_KEYS = ('case_id', 'run_id', 'report_mode', 'started_at', 'finished_at', 'source_sha256')
+# 실행 기록을 넘어서는 값(로컬 정책·패키지 목록·LLM 비용·토큰)과 로컬 절대 경로가 든 값(command·argv)은 올리지 않는다.
+# report_adapter는 에이전트 구조·프롬프트 버전·호출 상한뿐이라 올린다(X01 팔 구분).
+MANIFEST_KEYS = ('case_id', 'run_id', 'report_mode', 'started_at', 'finished_at', 'source_sha256', 'report_adapter')
 
 
 def report_steps(trace: list[dict]) -> list[dict]:
@@ -31,6 +32,7 @@ def report_steps(trace: list[dict]) -> list[dict]:
     조항 본문·모델 요청과 응답·사용량은 넣지 않는다."""
     results = [row for row in trace if row['stage'] == 'REPORT_RESULT']
     plans = [row for row in trace if row['stage'] == 'PLAN']
+    applied = {row['data']['plan_id'] for row in trace if row['stage'] == 'APPLY' and row.get('outcome') == 'APPLIED'}
     steps = []
     for row, outcome in zip(results, outcomes_from_trace(trace, {'jobs': []})):
         adapter = row['data']['trace']
@@ -44,6 +46,7 @@ def report_steps(trace: list[dict]) -> list[dict]:
             'opened': [r['restriction_id'] for r in outcome['restrictions'] if r['opened_by_this_report']],
             'released': [r['restriction_id'] for r in outcome['restrictions'] if r['released_by_this_report']],
             'replan': solver and {'tick': plan['tick'], 'status': plan['outcome'],
+                                  'applied': plan['data']['plan']['plan_id'] in applied,
                                   'objectives': {s['name']: s['objective'] for s in solver['stages']}},
             'similar': [{'id': m['id'], 'score': m['score']} for s in adapter if s['step'] == 'SIMILAR_REPORTS' for m in s['matches']],
         })

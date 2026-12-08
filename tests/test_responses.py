@@ -613,6 +613,29 @@ def test_single_self_review_continues_the_conversation_with_its_proposal(snapsho
     assert len(wire.requests) == 6
 
 
+class OneRule:
+    def for_report(self, text, kind):
+        return [{"id": "KR-1", "text": "excerpt"}]
+
+
+@pytest.mark.parametrize("arch", ["single", "split"])
+def test_only_the_used_proposal_must_cite_offered_rules(snapshot, report, create_model, arch):
+    policy = LLMPolicy(project_id="project-test", approved_for_paid_calls=True, max_model_calls_per_report=3,
+                       report_budget_micro_usd=5100, rule_knowledge_sha256="0" * 64)
+    cited = call("propose", args=arguments("propose", rule_refs=["KR-1"]))
+    verify = canonical({**json.loads(VERIFY_ARGS), "rule_refs": []})
+    # B3's first proposal and C's verify skip the citation; it is checked on the answer that is used.
+    first, second = ((response(), response([call("propose")])) if arch == "single" else
+                     (response([call("interpret", args=INTERPRET_ARGS)]), response([call("verify", args=verify)])))
+    for last, expected in ((cited, "READY"), (call("propose"), "MISSING_RULE_CITATION")):
+        model, _, _ = create_model(policy=policy, replies=[first, second, response([last])])
+        result = interpret_report(report, snapshot, model, rule_knowledge=OneRule(), architecture=arch,
+                                  max_model_calls=3)
+        assert (result.status if expected == "READY" else result.reason_codes) == (
+            expected if expected == "READY" else ["MISSING_RULE_CITATION"])
+        assert result.model_calls == 3
+
+
 def test_split_roles_are_single_shot_requests_with_their_own_text_and_tools(snapshot, report, create_model):
     model, wire, ledger = create_model(policy=x01_policy(), replies=[
         response([call("interpret", args=INTERPRET_ARGS)]), response([call("verify", args=VERIFY_ARGS)]),

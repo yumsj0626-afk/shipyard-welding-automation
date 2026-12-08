@@ -306,7 +306,7 @@ function reportTraces(p, labels){
     ['근거 확인', `조회한 근거: ${ids(p.evidence_ids)} · 인용 조항: ${ids(p.rule_refs)}`, `근거 ${(p.evidence_ids||[]).length} · 조항 ${(p.rule_refs||[]).length}`, [...(p.evidence_ids||[]),...(p.rule_refs||[])].join(' ')],
     ['근거 확인', `${p.event_kind ? p.event_kind+' 사건으로 판정했어요' : '사건으로 만들지 않았어요'} (해석 결과 ${p.status})`, p.event_outcome||p.status, p.report_id],
     ['영향 작업 판단', `생긴 제한: ${ids(p.opened)} · 풀린 제한: ${ids(p.released)}`, `생성 ${(p.opened||[]).length} · 해제 ${(p.released||[]).length}`, [...(p.opened||[]),...(p.released||[])].join(' ')],
-    ['보류·대체 재배정', p.replan ? `tick ${p.replan.tick}에 다시 계획했어요. 목적값: ${Object.entries(p.replan.objectives).map(([k,v])=>`${OBJ[k]||k} ${v}`).join(' · ')||'계산하지 않음'}` : '이 보고 뒤에 다시 계획하지 않았어요.', p.replan?.status||'–', ''],
+    ['보류·대체 재배정', p.replan ? `tick ${p.replan.tick}에 다시 계획했어요. 목적값: ${Object.entries(p.replan.objectives).map(([k,v])=>`${OBJ[k]||k} ${v}`).join(' · ')||'계산하지 않음'}` : '이 보고 뒤에 다시 계획하지 않았어요.', p.replan ? (p.replan.applied===false ? `${p.replan.status} · 적용 안 됨(검사기 거절 등)` : p.replan.status) : '–', ''],
     ['보고 해석', past.length ? `앞선 실행 기록을 참고했어요: ${past.join(', ')}` : '참고한 앞선 실행 기록이 없어요.', `${past.length}건 참고`, (p.similar||[]).map(s=>s.id).join(' ')]];
 }
 function runRows(kind){
@@ -316,7 +316,7 @@ function runRows(kind){
     if (!d || d.schema!=='shipyard-board-run/1') continue;
     const m = d.manifest||{}, ev = d.evaluation, sm = d.summary||{}, mode = m.report_mode||'structured';
     if (kind==='results') out.push({_id:'run:'+fid, _auto:true, scenario:m.case_id, run:d.label, date:(m.started_at||'').slice(0,10),
-      mode:MODE[mode]||mode, solver:'CP-SAT', agent:mode==='structured'?'없음(정형)':'보고 어댑터', resume:null,
+      mode:MODE[mode]||mode, solver:'CP-SAT', agent:mode==='structured'?'없음(정형)':m.report_adapter?.architecture==='split'?'역할 분리':m.report_adapter?.architecture==='single'?'단일 에이전트':'보고 어댑터', resume:null,
       autoOk:ev?.autonomous_correct_count??null, autoTotal:ev?.evaluated_event_count??null,
       tardiness:ev?.total_weighted_tardiness_completed_jobs??null,
       reportOk:ev?ev.events.filter(e=>e.correct_action).length:null, reportTotal:ev?ev.events.length:null,

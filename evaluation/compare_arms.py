@@ -43,6 +43,9 @@ def read_run(run_dir: Path) -> dict:
         # A manifest without an architecture is the single agent without self-review.
         "arm": adapter.get("architecture", "single"), "max_model_calls": adapter.get("max_model_calls", 0),
         "case_id": manifest["case_id"], "run_dir": run_dir.name, "started_at": manifest["started_at"],
+        "report_mode": manifest.get("report_mode"), "history": bool(manifest.get("history")),
+        "prompt_version": adapter.get("prompt_version"), "source_sha256": manifest.get("source_sha256"),
+        "rules_sha256": (manifest.get("rule_knowledge") or {}).get("sha256"),
         "acceptance_passed": bool(evaluation["acceptance_passed"]),
         "report_count": len(reports), "ready_reports": sum(r["status"] == "READY" for r in reports),
         "report_outcomes": ";".join(f"{r['report_id']}={r['status']}" for r in reports),
@@ -57,9 +60,18 @@ def read_run(run_dir: Path) -> dict:
     }
 
 
+SHARED = ("report_mode", "history", "source_sha256", "rules_sha256")
+
+
 def tabulate(run_dirs: list[Path]) -> tuple[list[dict], list[dict]]:
     runs = sorted((read_run(Path(d)) for d in run_dirs),
                   key=lambda r: (r["arm"], r["max_model_calls"], r["case_id"], r["started_at"]))
+    # Fake trials, history-on runs, other code or rules, or an earlier prompt must not join an arm silently.
+    for name in SHARED:
+        if len({r[name] for r in runs}) > 1:
+            raise ValueError(f"runs differ in {name}: " + ", ".join(sorted({f'{r[name]}' for r in runs})))
+    if len({(r['arm'], r['max_model_calls'], r['prompt_version']) for r in runs}) != len({(r['arm'], r['max_model_calls']) for r in runs}):
+        raise ValueError("runs of one arm differ in prompt_version")
     groups: dict[tuple, list[dict]] = {}
     for run in runs:
         same_case = groups.setdefault((run["arm"], run["max_model_calls"], run["case_id"]), [])
@@ -89,7 +101,11 @@ def main(argv=None) -> int:
     parser.add_argument("run_dirs", nargs="+", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
-    runs, arms = tabulate(args.run_dirs)
+    try:
+        runs, arms = tabulate(args.run_dirs)
+    except ValueError as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False))
+        return 2
     args.output.mkdir(parents=True, exist_ok=True)
     first = ["arm", "max_model_calls", "case_id", "repetition"]
     write_csv(args.output / "runs.csv", [{**{k: r[k] for k in first}, **r} for r in runs])

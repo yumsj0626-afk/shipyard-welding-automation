@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -23,7 +24,8 @@ TRACE = [
                         {'step': 'LOOKUP', 'evidence_ids': ['EV-fitup-W17'], 'rule_refs': ['KR-1', 'KR-2']},
                         {'step': 'RULE_CITATIONS', 'rule_refs': ['KR-1']}]}},
     {'seq': 5, 'tick': 0, 'stage': 'PLAN', 'outcome': 'OPTIMAL',
-     'data': {'plan': {'solver_result': {'stages': [{'name': 'weighted_tardiness', 'objective': 0}, {'name': 'robot_changes', 'objective': 1}]}}}},
+     'data': {'plan': {'plan_id': 'plan:1', 'solver_result': {'stages': [{'name': 'weighted_tardiness', 'objective': 0}, {'name': 'robot_changes', 'objective': 1}]}}}},
+    {'seq': 6, 'tick': 0, 'stage': 'APPLY', 'outcome': 'APPLIED', 'data': {'plan_id': 'plan:1'}},
 ]
 
 
@@ -34,10 +36,12 @@ def make_run(tmp_path, *, evaluation=True):
                                                    'llm': {'project': 'SECRET-PROJECT'}, 'packages': ['x'], 'policy': {'name': 'SECRET-POLICY'},
                                                    'command': f'uv run python -m shipyard run --rule-topics {HOME_PATH}/config/rule-topics.json',
                                                    'argv': [f'{HOME_PATH}/src/shipyard/__main__.py'],
+                                                   'report_adapter': {'prompt_version': 'report-v3', 'max_model_calls': 2, 'max_lookups': 1},
                                                    'history': {'store': 'h.sqlite3', 'recorded_outcomes': 1, 'recording_error': None,
                                                                'retrieval': {'eligible_outcomes': 3, 'stored_by_resolution': {'RESOLVED': 3},
                                                                              'chat_model': 'SECRET-MODEL'}}}))
-    (run / 'summary.json').write_text(json.dumps({'termination': 'COMPLETED', 'completed_jobs': ['W17']}))
+    (run / 'summary.json').write_text(json.dumps({'termination': 'COMPLETED', 'completed_jobs': ['W17'],
+                                                  'reports': {'count': 1, 'statuses': {'READY': 1}, 'model_calls': 2, 'lookups': 1}}))
     (run / 'execution.csv').write_text('job_id,robot_id,phase,start_tick,end_tick,to_zone_id,zone_id\nW19,R1,WELD,2,5,C,C\n')
     (run / 'trace.jsonl').write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in TRACE), encoding='utf-8')
     if evaluation:
@@ -82,14 +86,22 @@ def test_payload_summarizes_each_report_without_paths_rule_text_policy_or_usage(
         'report_id': 'E-fitup-W17', 'tick': 0, 'text': 'W17 취부 NG입니다.', 'status': 'READY',
         'event_kind': 'FITUP_FAILED', 'event_outcome': 'APPLIED', 'evidence_ids': ['EV-fitup-W17'], 'rule_refs': ['KR-1'],
         'opened': ['R-W17'], 'released': [],
-        'replan': {'tick': 0, 'status': 'OPTIMAL', 'objectives': {'weighted_tardiness': 0, 'robot_changes': 1}},
+        'replan': {'tick': 0, 'status': 'OPTIMAL', 'applied': True, 'objectives': {'weighted_tardiness': 0, 'robot_changes': 1}},
         'similar': [{'id': 'run-d01:E-fitup-W17', 'score': 0.55}]}]
     assert payload['history'] == {'recorded_outcomes': 1, 'eligible_outcomes': 3, 'stored_by_resolution': {'RESOLVED': 3}}
     assert 'command' not in payload['manifest'] and 'argv' not in payload['manifest']
+    # 에이전트 구조·호출 상한과 보고 수·호출 수는 X01 팔 구분용으로 올리고, 비용·토큰은 올리지 않는다
+    assert payload['manifest']['report_adapter']['max_model_calls'] == 2 and payload['summary']['reports']['model_calls'] == 2
     text = json.dumps(payload, ensure_ascii=False)
     for leaked in ('/Users/', HOME_PATH, 'SECRET-PROMPT', 'SECRET-RULE-TEXT', 'SECRET-PAST-TEXT', 'SECRET-POLICY', 'SECRET-MODEL',
-                   'micro_usd', 'input_tokens', 'model_calls'):
+                   'micro_usd', 'input_tokens'):
         assert leaked not in text
+
+
+def test_a_replan_that_was_not_applied_is_marked(tmp_path):
+    run = make_run(tmp_path)
+    (run / 'trace.jsonl').write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in TRACE[:-1]), encoding='utf-8')
+    assert build_run_payload(run, 'D01-x')['reports'][0]['replan']['applied'] is False
 
 
 def test_payload_from_an_old_run_without_trace_or_history_still_builds(tmp_path):
@@ -104,7 +116,7 @@ def test_payload_from_an_old_run_without_trace_or_history_still_builds(tmp_path)
 
 def test_payload_refuses_any_value_holding_this_machines_home_path(tmp_path, monkeypatch):
     run = make_run(tmp_path)
-    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: tmp_path))  # Windows는 HOME이 아니라 USERPROFILE을 본다
     (run / 'summary.json').write_text(json.dumps({'termination': 'COMPLETED', 'note': str(run / 'run.sqlite3')}))
     with pytest.raises(ValueError, match='홈 경로'):
         build_run_payload(run, 'D01-x')

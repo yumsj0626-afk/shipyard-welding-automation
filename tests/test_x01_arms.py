@@ -58,6 +58,13 @@ def test_d01_and_v6_pass_the_independent_scorer_under_both_arms(monkeypatch, tmp
         "single": ("2", "2", "18"), "split": ("2", "2", "18")}
     assert float(overall["split"]["wilson_low"]) == pytest.approx(0.3424, abs=1e-4)
 
+    # A run under other conditions (here: a responses run) must not join the fake runs' arms.
+    manifest_path = runs[0] / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest_path.write_text(json.dumps({**manifest, "report_mode": "responses"}))
+    assert compare_arms.main([*map(str, runs), "--output", str(tmp_path / "mixed")]) == 2
+    assert not (tmp_path / "mixed").exists()
+
 
 @pytest.mark.parametrize("arch", ["single", "split"])
 @pytest.mark.parametrize("case", CASES)
