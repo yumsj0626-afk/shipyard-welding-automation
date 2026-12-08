@@ -81,7 +81,7 @@ uv run --locked --extra llm python -m shipyard run-live --case D02 --allow-paid 
 
 리포트 1건마다 생성 요청 2회(조회 선택, 사건 제안)다. 리포트 수는 D01·D02·D03이 3건, D04가 2건이다. 생성마다 같은 입력의 토큰 수를 먼저 확인하는 요청이 1회 더 있다. 결과 DB 검색의 임베딩 요청은 리포트마다 1회이고, 아직 벡터가 없는 행이 처음 검색될 때 추가된다. 검색 대상이 없으면 호출하지 않는다. 선급 조항 검색은 근거 조회마다 질의 임베딩 1회가 붙는다. 처음 실행할 때만 추출본 991개 조각을 한 번 임베딩한다(약 $0.05).
 
-생성 비용 원장(`artifacts\llm-budget.sqlite3`)은 보고·실행·프로젝트당 $0.005·$0.05·$0.10을 상한으로 예약·정산한다. 임베딩과 토큰 계산 요청은 이 상한에 포함되지 않는다.
+생성 비용 원장(`artifacts\llm-budget.sqlite3`)은 보고·실행·프로젝트당 $0.005·$0.05·$0.10을 상한으로 예약·정산한다. 임베딩과 토큰 계산 요청은 이 상한에 포함되지 않는다. 토큰 계산 요청은 과금 여부가 미확인이라 `manifest.json`의 `llm.token_count`에 요청 수, 계산된 입력 토큰 합계, 입력 단가로 청구된다고 볼 때의 상한(`micro_usd_if_billed_as_input`)을 남긴다.
 
 ### 결과를 API 없이 쌓기
 
@@ -151,6 +151,7 @@ findstr SIMILAR_REPORTS outputs\D02-live\trace.jsonl
 
 - **현재 실행이 시작되기 전에 끝난 실행의 결과**(`run_finished_at < 현재 실행 started_at`). 자기 실행이나 이후 실행의 결과는 보이지 않는다.
 - 같은 `data_policy`.
+- **실패가 아닌 결과.** `run_termination`이 `FAILED`인 실행과, 모델이 판정하지 못한 보고(`adapter_status`가 `READY`·`NEEDS_CLARIFICATION`이 아닌 행, 예: `MODEL_TIMEOUT`)는 기록에는 남지만 검색하지 않는다.
 - 기본으로 **같은 `case_id`는 제외**한다. 같은 사례를 다시 돌릴 때 이전 결과가 정답처럼 새는 것을 막는다. 포함하려면 `--history-include-same-case`를 준다.
 
 벡터가 없는 행(예: fake 실행으로 기록된 행)은 처음 검색될 때 임베딩하고 캐시한다. 같은 본문은 한 번만 반환한다. Agent에 가는 항목은 `id`, `score`, `text`와 `outcome`(대상, 판정 사건, 인용 조항, 제한별 보류 기간, 작업 완료 여부, 실행 종료 상태)이다.
