@@ -460,6 +460,9 @@ def main(argv=None):
     inspect=commands.add_parser('inspect');inspect.add_argument('--run-dir',type=Path,required=True)
     upload=commands.add_parser('upload-drive',parents=[drive_args],help='실행 결과 폴더를 팀 드라이브의 runs/에 올려 보드에 보이게 한다')
     upload.add_argument('--run-dir',type=Path,required=True)
+    board_sync=commands.add_parser('board-sync',parents=[drive_args],help='변경 파일(JSON)을 팀 드라이브의 board.json에 행 단위로 반영한다 (기본은 미리 보기)')
+    board_sync.add_argument('--changes',type=Path,required=True,help='{"collections": {"묶음": {"id": {"필드": 값}}}} 모양의 JSON 파일')
+    board_sync.add_argument('--apply',action='store_true',help='실제로 드라이브에 쓴다. 없으면 바뀔 행의 전후만 출력한다')
     search = commands.add_parser('search-rules')
     search.add_argument('--rules', type=Path, default=ROOT / DEFAULT_RULES)
     search.add_argument('--rule-topics', type=Path)
@@ -487,13 +490,19 @@ def main(argv=None):
             reports_command.add_argument('--rule-embed-model', default=DEFAULT_RULE_EMBED_MODEL)
             reports_command.add_argument('--rule-search', choices=['hybrid', 'keyword'], default='hybrid')
     args=parser.parse_args(argv)
-    if args.command=='upload-drive' and not args.folder:
+    if args.command in {'upload-drive','board-sync'} and not args.folder:
         parser.error('--folder, 환경 변수 SHIPYARD_DRIVE_FOLDER, config/drive.json 중 하나에 드라이브 폴더 ID가 필요해요')
     try:
         if args.command=='upload-drive':
             from .drive import upload_run
             print(json.dumps(upload_run(args.run_dir,args.folder,label=args.label,client_secret=args.client_secret,
                                         token_path=args.token),ensure_ascii=False,indent=2))
+            return 0
+        if args.command=='board-sync':
+            from .drive import sync_board
+            known=json.loads((ROOT/'board/seed.json').read_text(encoding='utf-8'))['collections']
+            print(json.dumps(sync_board(json.loads(args.changes.read_text(encoding='utf-8')),args.folder,known=known,apply=args.apply,
+                                        client_secret=args.client_secret,token_path=args.token),ensure_ascii=False,indent=2))
             return 0
         if args.command=='experiment':
             return run_experiment(args)

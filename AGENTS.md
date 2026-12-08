@@ -17,6 +17,10 @@ uv run --locked --extra drive python -m shipyard experiment --case D01 --output 
 - 선급 조항·앞선 결과 검색(RAG)을 켜려면 같은 명령에 `--rules references-local/kr-2026-part2-rules.jsonl --history artifacts/report-history.sqlite3`를 붙여요. 추출본은 Git에 없으니 [팀 드라이브](https://drive.google.com/drive/folders/1FopOUEwjvXHZrlupf2i8W1M06m8q6a1K)의 `references/` 폴더에서 받아 `references-local/`에 둬요([docs/report-rag.md](docs/report-rag.md)).
 - 종료 코드: 실행 실패 1, 채점 기준 미충족 1, 입력·실행 오류 2, 그 밖에는 0이에요.
 
+## 보드 행을 고칠 때
+
+할 일·결정·명세 같은 보드 행은 변경 파일(JSON)을 쓰고 `board-sync --changes <파일>`로 미리 본 뒤, 사용자가 승인하면 `--apply`를 붙여 반영해요([board/README.md](board/README.md)).
+
 ## 지켜야 할 경계
 
 - 보드 업로드는 실행이 끝난 뒤 CLI가 하는 일이에요. 보고를 해석하는 모델에게 업로드·파일 쓰기·외부 전송 도구를 주지 않아요([docs/architecture.md](docs/architecture.md)의 의존관계 규칙).

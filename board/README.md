@@ -80,6 +80,25 @@ uv run --locked --extra drive python -m shipyard experiment --case D01 --output 
 - 업로드는 실행이 끝난 뒤 CLI가 하는 일이에요. 보고를 해석하는 모델에게 도구로 주지 않아요([아키텍처](../docs/architecture.md)의 모델 권한 원칙).
 - OAuth 동의 화면이 **테스트** 상태면 Google이 로그인 정보를 7일 정도 뒤에 만료시키는 것으로 안내하고 있어요. 그러면 자동 업로드가 건너뛰어지니, 일주일에 한 번쯤 ‘처음 한 번’ 명령으로 다시 로그인해요.
 
+## 보드 행을 명령으로 고치기
+
+할 일·결정·명세 같은 행은 보드 화면에서 고쳐도 되고, 변경 내용을 JSON 파일로 적어 `board-sync`로 반영해도 돼요. 모델은 쓰지 않고 파일에 적은 그대로 반영해요.
+
+```json
+{"collections": {"tasks": {"T08": {"status": "완료"}}, "decisions": {"OPEN-01": {"status": "닫힘"}}}}
+```
+
+```sh
+uv run --locked --extra drive python -m shipyard board-sync --changes board/changes/t08-done.json
+uv run --locked --extra drive python -m shipyard board-sync --changes board/changes/t08-done.json --apply
+```
+
+- 첫 명령은 미리 보기예요. 바뀔 행의 전(`before`)·후(`after`)만 출력하고 드라이브에는 쓰지 않아요. `--apply`를 붙여야 실제로 써요.
+- 있는 id면 적은 필드만 덮어쓰고, 없는 id면 새 행으로 추가해요. 행 삭제는 지원하지 않아요. 보드 화면에서 지워요.
+- 묶음 이름은 `seed.json`의 `collections`에 있는 것만 받아요(`tasks`, `decisions`, `spec` 등). 필드 이름은 검사하지 않으니 미리 보기에서 확인해요.
+- 쓰기 직전에 드라이브의 최신 `board.json`을 다시 확인하고 그 행만 바꿔요. 그 사이에 다른 사람이 저장했으면 한 번 다시 읽어 적용해요.
+- 로그인 정보가 없거나 만료됐으면 브라우저를 띄우지 않고 이유를 출력한 뒤 종료 코드 2로 끝나요. ‘처음 한 번: 로그인’ 명령으로 로그인한 뒤 다시 실행해요.
+
 ## 알아 둘 점
 
 - 두 사람이 **같은 순간** 저장하면 한쪽 변경이 덮일 수 있어요. 저장 직전에 최신본을 다시 읽어 그 행만 바꾸기 때문에 보통은 문제가 없지만, 팀이 커지면 구글 시트나 DB로 옮기는 걸 검토해요.
