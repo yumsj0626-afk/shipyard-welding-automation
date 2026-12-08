@@ -30,8 +30,23 @@ TARGET = {"scope": "JOB", "job_id": "W17", "robot_id": None, "zone_id": None}
 def no_external_connections(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("Responses unit tests must not open a network socket")
-    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    original_connect = socket.socket.connect
+
+    def loopback_only(sock, address):
+        # Windows asyncio builds its self-pipe with a 127.0.0.1 socketpair; anything else stays blocked.
+        if isinstance(address, tuple) and address[0] in {"127.0.0.1", "::1", "localhost"}:
+            return original_connect(sock, address)
+        forbidden()
+    monkeypatch.setattr(socket.socket, "connect", loopback_only)
     monkeypatch.setattr(socket, "create_connection", forbidden)
+
+
+def test_network_guard_blocks_external_but_allows_loopback():
+    with socket.socket() as sock, pytest.raises(AssertionError):
+        sock.settimeout(1)
+        sock.connect(("192.0.2.1", 443))  # TEST-NET-1: never routable
+    with socket.create_server(("127.0.0.1", 0)) as server, socket.socket() as client:
+        client.connect(server.getsockname())
 
 
 @pytest.fixture
