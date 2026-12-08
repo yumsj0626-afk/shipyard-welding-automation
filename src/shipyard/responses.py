@@ -232,6 +232,7 @@ class ResponsesReportModel:
         if state["calls"] >= 2:
             self._fail("MODEL_CALL_LIMIT","GENERATION_CALL_LIMIT")
         after_lookup = state["calls"] > 0
+        state["must_cite"] = bool(lookup and lookup.get("rule_excerpts"))
         if after_lookup and (not state["history"] or lookup is None):
             self._fail("INVALID_MODEL_REQUEST","MISSING_TOOL_RESULT")
         if not after_lookup:
@@ -332,7 +333,7 @@ class ResponsesReportModel:
             self._fail("INVALID_MODEL_RESPONSE","INVALID_FUNCTION_ARGUMENTS")
         if reply.action!=call["name"]:
             self._fail("INVALID_MODEL_RESPONSE","FUNCTION_ACTION_MISMATCH")
-        if isinstance(reply, RuleProposalReply) and not reply.rule_refs:
+        if isinstance(reply, RuleProposalReply) and not reply.rule_refs and state["must_cite"]:
             self._fail("INVALID_MODEL_RESPONSE", "MISSING_RULE_CITATION")
         if reply.action=="lookup_evidence":
             state["history"]=[*payload["input"],*output]

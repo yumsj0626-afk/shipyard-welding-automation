@@ -121,7 +121,14 @@ def test_retrieval_only_sees_earlier_runs_and_other_cases(tmp_path):
              [dict(outcome("F", "판 간격 불량 시간 초과"), adapter_status="MODEL_TIMEOUT")])
         seed(store, "run-failed", "D07", "2026-01-01T00:00:00+00:00", [outcome("G", "판 간격 불량 실패 실행")],
              termination="FAILED")
-        assert store.count() == 7
+        # Kept as unresolved records: handed to a person, evidence check not passed, run still waiting.
+        seed(store, "run-asked", "D08", "2026-01-01T00:00:00+00:00",
+             [dict(outcome("H", "판 간격 불량 되물음"), adapter_status="NEEDS_CLARIFICATION")])
+        seed(store, "run-unchecked", "D09", "2026-01-01T00:00:00+00:00",
+             [dict(outcome("I", "판 간격 불량 근거 부족"), event_outcome="INSUFFICIENT_EVIDENCE")])
+        seed(store, "run-waiting", "D10", "2026-01-01T00:00:00+00:00", [outcome("J", "판 간격 불량 대기")],
+             termination="WAITING")
+        assert store.count() == 10
         client = Embeddings({"판 간격 불량": (1, 0), "핏업 불합격": (1, 0.1), "질의": (1, 0)})
         cutoff = "2026-06-01T00:00:00+00:00"
         retriever = HistoryRetriever(store, client, "embed-test", before=cutoff, data_policy=POLICY,
@@ -131,6 +138,7 @@ def test_retrieval_only_sees_earlier_runs_and_other_cases(tmp_path):
         assert found[0]["outcome"]["event_kind"] == "FITUP_FAILED"
         assert found[0]["outcome"]["restrictions"][0]["hold_ticks"] == 6
         assert retriever.describe()["eligible_outcomes"] == 1
+        assert retriever.describe()["stored_by_resolution"] == {"FAILED": 2, "RESOLVED": 5, "UNRESOLVED": 3}
         assert client.texts == ["질의", "판 간격 불량"]
 
         # Cached vectors are reused; only the query is embedded again.
@@ -219,7 +227,7 @@ def test_responses_run_receives_earlier_outcomes_and_records_its_own(tmp_path, m
         "OPENAI_API_KEY=sk-test-placeholder\nOPENAI_PROJECT_ID=proj-approved\n", encoding="utf-8",
     )
     for name in ("config", "data", "simulation", "src"):
-        shutil.copytree(ROOT / name, project / name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / name, project / name, ignore=shutil.ignore_patterns("__pycache__", "*.local.json"))
     for name in ("pyproject.toml", "uv.lock"):
         shutil.copy2(ROOT / name, project / name)
     source_reports = project / "simulation/reports/D01.jsonl"
