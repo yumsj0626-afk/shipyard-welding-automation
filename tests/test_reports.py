@@ -578,3 +578,70 @@ def test_common_reducer_rechecks_current_evidence_after_interpretation(snapshot,
     assert outcomes[0]["outcome"] == "INVALID_INPUT"
     assert outcomes[0]["reason_codes"] == ["FITUP_FAILED_REQUIRES_FAIL"]
     assert not updated.active_restrictions
+
+
+def interpret(**changes):
+    value = {"action": "interpret", "target": {"scope": "JOB", "job_id": "W17"},
+             "observation_kind": "FITUP_RESULT", "candidate_kind": "FITUP_FAILED", "unresolved": []}
+    value.update(changes)
+    return json.dumps(value)
+
+
+def verify(**changes):
+    value = {"action": "verify", "supported": True, "evidence_ids": ["EV-fitup-W17"],
+             "restriction_ids": [], "missing": []}
+    value.update(changes)
+    return json.dumps(value)
+
+
+CLARIFY = json.dumps({"action": "clarify", "reason": "NEED_NEW_OBSERVATION"})
+
+
+def test_single_self_review_is_a_third_call_that_may_correct_the_proposal(snapshot, report):
+    model = model_for(report, lookup(), propose(evidence_ids=[]), propose())
+    result = interpret_report(report, snapshot, model, max_model_calls=3)
+    assert result.status == "READY" and (result.model_calls, result.lookup_count) == (3, 1)
+    assert result.delivery.event.evidence_ids == ["EV-fitup-W17"]
+    assert "review" not in model.requests[1]
+    assert model.requests[2]["review"]["proposal"]["evidence_ids"] == []
+    assert model.requests[2]["system"].endswith(reports.REVIEW_INSTRUCTION)
+    assert [s.get("role") for s in result.trace if s["step"] == "MODEL"] == [None, None, "review"]
+    assert result.prompt_version == "report-v3+review-v1"
+
+    withdrawn = interpret_report(report, snapshot, model_for(report, lookup(), propose(), CLARIFY), max_model_calls=3)
+    assert withdrawn.status == "NEEDS_CLARIFICATION" and withdrawn.model_calls == 3
+
+
+def test_split_roles_exchange_only_structured_outputs(snapshot, report):
+    model = model_for(report, interpret(), verify(), propose())
+    result = interpret_report(report, snapshot, model, architecture="split", max_model_calls=3)
+    assert result.status == "READY" and (result.model_calls, result.lookup_count) == (3, 1)
+    assert [r["role"] for r in model.requests] == ["interpret", "verify", "coordinate"]
+    first, second, third = model.requests
+    assert first["lookup_result"] is None and "interpretation" not in first
+    assert second["interpretation"]["candidate_kind"] == "FITUP_FAILED"
+    assert second["lookup_result"]["evidence"][0]["evidence_id"] == "EV-fitup-W17"
+    assert third["verification"]["evidence_ids"] == ["EV-fitup-W17"]
+    assert [s["step"] for s in result.trace] == ["MODEL", "LOOKUP", "MODEL", "MODEL"]
+    _, outcomes = apply_deliveries(snapshot, [result.delivery])
+    assert outcomes[0]["outcome"] == "APPLIED"
+
+
+@pytest.mark.parametrize("script,status,reason,lookups", [
+    ((interpret(target={"scope": "JOB", "job_id": "W18"}),), "INVALID_PROPOSAL", "TARGET_NOT_GROUNDED", 0),
+    ((interpret(), verify(evidence_ids=["EV-invented"]), propose(evidence_ids=["EV-invented"])),
+     "INVALID_PROPOSAL", "UNGROUNDED_REFERENCE", 1),
+    ((interpret(), verify(supported=False, evidence_ids=[], missing=["재검사 결과"]), CLARIFY),
+     "NEEDS_CLARIFICATION", "NEED_NEW_OBSERVATION", 1),
+    ((interpret(), propose()), "INVALID_MODEL_RESPONSE", "STRICT_RESPONSE_SCHEMA", 1),
+])
+def test_split_roles_pass_the_same_gates_as_single(snapshot, report, script, status, reason, lookups):
+    result = interpret_report(report, snapshot, model_for(report, *script), architecture="split", max_model_calls=3)
+    assert (result.status, result.reason_codes, result.lookup_count) == (status, [reason], lookups)
+    assert result.delivery.event.kind == "IDENTITY_UNCERTAIN"
+
+
+@pytest.mark.parametrize("architecture,calls", [("split", 2), ("single", 4), ("single", 1), ("committee", 3)])
+def test_arm_settings_outside_the_x01_design_are_rejected(snapshot, report, architecture, calls):
+    with pytest.raises(ValueError):
+        interpret_report(report, snapshot, model_for(report), architecture=architecture, max_model_calls=calls)

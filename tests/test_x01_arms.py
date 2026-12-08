@@ -1,0 +1,84 @@
+"""X01 arms on fake scripts: single + self-review (B3) and split roles (C) reach the same scorer."""
+import csv
+import json
+from pathlib import Path
+
+import pytest
+
+from evaluation import compare_arms
+from evaluation.score import score_run
+from shipyard import cli
+
+ROOT = Path(__file__).resolve().parents[1]
+LOAD_RECORDS = cli.load_report_records
+
+
+def split_script(single):
+    """The case files script the single agent (lookup, propose); the split roles say the same thing."""
+    lookup, proposal = map(json.loads, single)
+    return [json.dumps({"action": "interpret", "target": lookup["target"],
+                        "observation_kind": lookup["observation_kind"],
+                        "candidate_kind": proposal["kind"], "unresolved": []}),
+            json.dumps({"action": "verify", "supported": True, "evidence_ids": proposal["evidence_ids"],
+                        "restriction_ids": proposal["restriction_ids"], "missing": []}),
+            single[1]]
+
+
+SCRIPTS = {"single": lambda single: [*single, single[1]],  # self-review confirms the proposal
+           "split": split_script}
+
+
+def run_arm(monkeypatch, tmp_path, case, arch):
+    def scripted(path, **kwargs):
+        records = LOAD_RECORDS(path, **kwargs)
+        for record in records.values():
+            record.responses = SCRIPTS[arch](record.responses)
+        return records
+
+    monkeypatch.setattr(cli, "load_report_records", scripted)
+    output = tmp_path / f"{case}-{arch}"
+    summary = cli.run_case(case, output, ROOT, report_mode="fake", agent_arch=arch, max_model_calls=3)
+    answers = ROOT / "evaluation/dev" / case
+    evaluation = score_run(output, answers / "oracle.json", answers / "truth.jsonl")
+    (output / "evaluation.json").write_text(json.dumps(evaluation), encoding="utf-8")
+    return output, summary, evaluation
+
+
+def test_d01_and_v6_pass_the_independent_scorer_under_both_arms(monkeypatch, tmp_path):
+    runs = []
+    for case in ("D01", "V6"):
+        for arch in ("single", "split"):
+            output, summary, evaluation = run_arm(monkeypatch, tmp_path, case, arch)
+            assert evaluation["acceptance_passed"], evaluation["issues"]
+            assert summary["reports"]["model_calls"] == 3 * summary["reports"]["count"]
+            adapter = json.loads((output / "manifest.json").read_text())["report_adapter"]
+            assert adapter["architecture"] == arch and adapter["max_model_calls"] == 3
+            assert json.loads((output / "manifest.json").read_text())["command"].endswith(f"--agent-arch {arch}")
+            runs.append(output)
+
+    assert compare_arms.main([*map(str, runs), "--output", str(tmp_path / "table")]) == 0
+    with (tmp_path / "table/runs.csv").open(newline="") as source:
+        rows = list(csv.DictReader(source))
+    assert {(r["arm"], r["case_id"], r["repetition"], r["acceptance_passed"]) for r in rows} == {
+        (arch, case, "1", "True") for arch in ("single", "split") for case in ("D01", "V6")}
+    with (tmp_path / "table/arms.csv").open(newline="") as source:
+        overall = {r["arm"]: r for r in csv.DictReader(source) if r["case_id"] == "ALL"}
+    assert {arm: (row["runs"], row["passed"], row["model_calls"]) for arm, row in overall.items()} == {
+        "single": ("2", "2", "18"), "split": ("2", "2", "18")}
+    assert float(overall["split"]["wilson_low"]) == pytest.approx(0.3424, abs=1e-4)
+
+
+def test_wilson_interval_matches_known_values():
+    assert compare_arms.wilson(0, 0) == (None, None)
+    assert compare_arms.wilson(3, 3) == pytest.approx((0.4385, 1.0), abs=1e-4)
+    assert compare_arms.wilson(0, 3) == pytest.approx((0.0, 0.5615), abs=1e-4)
+    assert compare_arms.wilson(12, 24) == pytest.approx((0.3143, 0.6857), abs=1e-4)
+
+
+def test_arm_options_are_checked_before_any_output_exists(tmp_path):
+    assert cli.main(["run", "--case", "D01", "--output", str(tmp_path / "a"), "--agent-arch", "split"]) == 2
+    assert cli.main(["run", "--case", "D01", "--output", str(tmp_path / "b"), "--report-mode", "fake",
+                     "--llm-ledger", str(tmp_path / "x01.sqlite3")]) == 2
+    with pytest.raises(ValueError, match="exactly 3"):
+        cli.run_case("D01", tmp_path / "c", ROOT, report_mode="fake", agent_arch="split", max_model_calls=2)
+    assert not any(tmp_path.iterdir())
