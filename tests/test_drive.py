@@ -5,15 +5,44 @@ import pytest
 from shipyard.drive import build_run_payload, sync_board, upload_run
 
 
+HOME_PATH = '/Users/someone/repo'
+# 보고 하나: 유사 사례 → 모델(프롬프트·조항 본문·사용량) → 근거 조회 → 조항 인용, 그 뒤 사건·제한·재계획
+TRACE = [
+    {'seq': 1, 'tick': 0, 'stage': 'PLAN', 'outcome': 'OPTIMAL', 'data': {'plan': {'solver_result': {'stages': [{'name': 'weighted_tardiness', 'objective': 9}]}}}},
+    {'seq': 2, 'tick': 0, 'stage': 'EVENT', 'outcome': 'APPLIED',
+     'data': {'event': {'event_id': 'E-fitup-W17', 'kind': 'FITUP_FAILED', 'evidence_ids': ['EV-fitup-W17'], 'target': {'scope': 'JOB', 'job_id': 'W17'}}}},
+    {'seq': 3, 'tick': 0, 'stage': 'RESTRICTION', 'outcome': 'ACTIVE',
+     'data': {'restriction': {'restriction_id': 'R-W17', 'kind': 'FITUP_HOLD', 'opened_event_id': 'E-fitup-W17', 'opened_tick': 0,
+                              'released_event_id': None, 'released_tick': None, 'status': 'ACTIVE'}}},
+    {'seq': 4, 'tick': 0, 'stage': 'REPORT_RESULT', 'outcome': 'READY',
+     'data': {'status': 'READY', 'reason_codes': [], 'model_calls': 2,
+              'received_report': {'report': {'report_id': 'E-fitup-W17', 'received_tick': 0, 'text': 'W17 취부 NG입니다.'}},
+              'trace': [{'step': 'SIMILAR_REPORTS', 'matches': [{'id': 'run-d01:E-fitup-W17', 'score': 0.55, 'text': 'SECRET-PAST-TEXT'}]},
+                        {'step': 'MODEL', 'request': {'instructions': 'SECRET-PROMPT', 'rules': [{'text': 'SECRET-RULE-TEXT'}]},
+                         'provider': {'input_tokens': 1807, 'estimated_generation_micro_usd': 207}},
+                        {'step': 'LOOKUP', 'evidence_ids': ['EV-fitup-W17'], 'rule_refs': ['KR-1', 'KR-2']},
+                        {'step': 'RULE_CITATIONS', 'rule_refs': ['KR-1']}]}},
+    {'seq': 5, 'tick': 0, 'stage': 'PLAN', 'outcome': 'OPTIMAL',
+     'data': {'plan': {'solver_result': {'stages': [{'name': 'weighted_tardiness', 'objective': 0}, {'name': 'robot_changes', 'objective': 1}]}}}},
+]
+
+
 def make_run(tmp_path, *, evaluation=True):
     run = tmp_path / 'D01-x'
     run.mkdir()
     (run / 'manifest.json').write_text(json.dumps({'case_id': 'D01', 'report_mode': 'fake', 'started_at': '2026-12-01T00:00:00+00:00',
-                                                   'llm': {'project': 'SECRET-PROJECT'}, 'packages': ['x']}))
+                                                   'llm': {'project': 'SECRET-PROJECT'}, 'packages': ['x'], 'policy': {'name': 'SECRET-POLICY'},
+                                                   'command': f'uv run python -m shipyard run --rule-topics {HOME_PATH}/config/rule-topics.json',
+                                                   'argv': [f'{HOME_PATH}/src/shipyard/__main__.py'],
+                                                   'history': {'store': 'h.sqlite3', 'recorded_outcomes': 1, 'recording_error': None,
+                                                               'retrieval': {'eligible_outcomes': 3, 'stored_by_resolution': {'RESOLVED': 3},
+                                                                             'chat_model': 'SECRET-MODEL'}}}))
     (run / 'summary.json').write_text(json.dumps({'termination': 'COMPLETED', 'completed_jobs': ['W17']}))
     (run / 'execution.csv').write_text('job_id,robot_id,phase,start_tick,end_tick,to_zone_id,zone_id\nW19,R1,WELD,2,5,C,C\n')
+    (run / 'trace.jsonl').write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in TRACE), encoding='utf-8')
     if evaluation:
-        (run / 'evaluation.json').write_text(json.dumps({'acceptance_passed': True, 'events': []}))
+        (run / 'evaluation.json').write_text(json.dumps({'acceptance_passed': True, 'events': [],
+                                                         'evaluation_provenance': {'evaluator_path': f'{HOME_PATH}/evaluation/score.py'}}))
     return run
 
 
@@ -45,6 +74,40 @@ def test_payload_keeps_only_run_facts(tmp_path):
     assert payload['execution'] == [{'job_id': 'W19', 'robot_id': 'R1', 'phase': 'WELD', 'start_tick': '2', 'end_tick': '5',
                                      'to_zone_id': 'C', 'zone_id': 'C'}]
     assert payload['evaluation'] == {'acceptance_passed': True, 'events': []}
+
+
+def test_payload_summarizes_each_report_without_paths_rule_text_policy_or_usage(tmp_path):
+    payload = build_run_payload(make_run(tmp_path), 'D01-x')
+    assert payload['reports'] == [{
+        'report_id': 'E-fitup-W17', 'tick': 0, 'text': 'W17 취부 NG입니다.', 'status': 'READY',
+        'event_kind': 'FITUP_FAILED', 'event_outcome': 'APPLIED', 'evidence_ids': ['EV-fitup-W17'], 'rule_refs': ['KR-1'],
+        'opened': ['R-W17'], 'released': [],
+        'replan': {'tick': 0, 'status': 'OPTIMAL', 'objectives': {'weighted_tardiness': 0, 'robot_changes': 1}},
+        'similar': [{'id': 'run-d01:E-fitup-W17', 'score': 0.55}]}]
+    assert payload['history'] == {'recorded_outcomes': 1, 'eligible_outcomes': 3, 'stored_by_resolution': {'RESOLVED': 3}}
+    assert 'command' not in payload['manifest'] and 'argv' not in payload['manifest']
+    text = json.dumps(payload, ensure_ascii=False)
+    for leaked in ('/Users/', HOME_PATH, 'SECRET-PROMPT', 'SECRET-RULE-TEXT', 'SECRET-PAST-TEXT', 'SECRET-POLICY', 'SECRET-MODEL',
+                   'micro_usd', 'input_tokens', 'model_calls'):
+        assert leaked not in text
+
+
+def test_payload_from_an_old_run_without_trace_or_history_still_builds(tmp_path):
+    run = make_run(tmp_path)
+    (run / 'trace.jsonl').unlink()
+    manifest = json.loads((run / 'manifest.json').read_text())
+    del manifest['history']
+    (run / 'manifest.json').write_text(json.dumps(manifest))
+    payload = build_run_payload(run, 'D01-x')
+    assert payload['reports'] == [] and payload['history'] is None
+
+
+def test_payload_refuses_any_value_holding_this_machines_home_path(tmp_path, monkeypatch):
+    run = make_run(tmp_path)
+    monkeypatch.setenv('HOME', str(tmp_path))
+    (run / 'summary.json').write_text(json.dumps({'termination': 'COMPLETED', 'note': str(run / 'run.sqlite3')}))
+    with pytest.raises(ValueError, match='홈 경로'):
+        build_run_payload(run, 'D01-x')
 
 
 def test_payload_without_scoring_marks_evaluation_missing(tmp_path):
