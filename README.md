@@ -47,7 +47,7 @@ Python 3.13과 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 
 
 ```sh
 uv sync --locked --extra llm                 # 설치 (llm: 모의 SDK 테스트용. 키·인터넷은 필요 없다)
-uv run --locked --extra llm pytest -q        # 테스트 328개. --extra llm 없이는 266개 통과, 6개 건너뜀
+uv run --locked --extra llm pytest -q        # 테스트 339개. --extra llm 없이는 277개 통과, 6개 건너뜀
 
 # D01 실행 → 요약 보기 → 채점
 uv run --locked python -m shipyard run --case D01 --output outputs/D01
@@ -157,7 +157,7 @@ uv run --locked --extra llm python -m shipyard run-live --case D02 --allow-paid 
 | 일정 계산 | OR-Tools CP-SAT 9.15.6755 | 보류를 반영한 재계획 |
 | 저장 | 표준 sqlite3 | 실행별 상태와 이력 |
 | 시뮬레이션·CLI | 표준 heapq, argparse | 가상 시간 진행, 명령행 실행 |
-| 테스트 | pytest 9.2.0 | 328개 |
+| 테스트 | pytest 9.2.0 | 339개 |
 | LLM(선택) | openai 3.46.0, 모델 `gpt-6-luna` | 보고 문장 해석과 사건 제안 |
 | 검색(선택) | 임베딩 `text-embedding-3-large`(선급 조항), `text-embedding-3-small`(앞선 결과) | 키워드 순위와 합쳐 조항·유사 사례 검색 |
 | 보드 업로드(선택) | google-auth-oauthlib 1.5.0 | 실험 결과를 팀 드라이브에 올림 |
@@ -179,7 +179,7 @@ uv run --locked --extra llm python -m shipyard run-live --case D02 --allow-paid 
 
 ## 현재 상태와 한계
 
-- 정형 사건과 문장 보고를 처리하는 전체 흐름을 구현했고, 테스트 328개가 통과한다(선급 추출본이 없으면 1개는 건너뛴다).
+- 정형 사건과 문장 보고를 처리하는 전체 흐름을 구현했고, 테스트 339개가 통과한다(선급 추출본이 없으면 1개는 건너뛴다).
 - 실제 LLM으로는 D01을 한 번 실행했다. 보고 3건을 사람 개입 없이 처리했고 독립 채점을 통과했다([실행 증거](tests/evidence/2026-11-20-live-D01.json)).
 - 선급 규칙 검색을 붙인 D04는 실제 모델로 **네 번 실행해 두 번 통과**했다(2026-11-23·24). 실패 한 번은 모델이 내부 규칙 이름표를 조항으로 인용해서였고 프롬프트를 고쳤다. 다른 한 번은 15초 제한을 넘긴 시간 초과였다. 통과한 두 번도 각각 한 번의 관측이다([검증 기록](docs/next-steps.md#2026-11-24-제2편-전체-추출과-하이브리드-검색)). 검색 평가는 질의 12개뿐이라 낙관적일 수 있다.
 - 그 실행 뒤에 코드가 수정됐다. 증거에 적힌 소스 해시는 실행 당시 코드의 값이다([실행 이후 수정](docs/next-steps.md#실행-이후-수정--2026-11-20-2026-11-22)).

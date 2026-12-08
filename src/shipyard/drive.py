@@ -1,6 +1,8 @@
 """실행 결과를 팀 구글 드라이브 폴더의 runs/에 올린다. 보드(board/index.html)가 이 파일을 읽어 실험 결과와 실행 구간을 보여 준다.
 
-실행이 끝난 뒤 CLI(upload-drive, experiment)가 부른다. 모델 도구나 실행 경로(controller·simulator)에서는 쓰지 않는다.
+저장소에 적은 변경 파일을 board.json에 행 단위로 반영하는 일(board-sync)도 여기서 한다.
+
+실행이 끝난 뒤 CLI(upload-drive, experiment, board-sync)가 부른다. 모델 도구나 실행 경로(controller·simulator)에서는 쓰지 않는다.
 """
 
 import csv
@@ -106,3 +108,56 @@ def upload_run(run_dir: Path, folder_id: str, *, label: str | None = None,
                             data=body, headers={'Content-Type': f'multipart/related; boundary={boundary}'})
     response.raise_for_status()
     return {'uploaded': f'runs/{name}', 'file_id': response.json()['id']}
+
+
+def apply_board_changes(board: dict, changes: dict, known) -> list[dict]:
+    """board를 그 자리에서 고치고 실제로 달라진 행의 전후를 돌려준다. 있는 id는 준 필드만 덮어쓰고, 없는 id는 새 행이 된다. 삭제는 없다."""
+    collections = changes.get('collections') if isinstance(changes, dict) else None
+    if not isinstance(collections, dict) or not collections:
+        raise ValueError('변경 파일은 {"collections": {"묶음": {"id": {"필드": 값}}}} 모양이어야 해요.')
+    diff = []
+    for kind, rows in collections.items():
+        if kind not in known:
+            raise ValueError(f'모르는 묶음이에요: {kind!r}. board/seed.json에 있는 묶음만 고칠 수 있어요: {", ".join(sorted(known))}')
+        if not isinstance(rows, dict) or not all(row_id.strip() and isinstance(fields, dict) for row_id, fields in rows.items()):
+            raise ValueError(f'{kind} 아래에는 비어 있지 않은 id와 {{"필드": 값}} 사전이 와야 해요.')
+        target = board.setdefault('collections', {}).setdefault(kind, {})
+        for row_id, fields in rows.items():
+            before = target.get(row_id)
+            after = {**(before or {}), **fields}
+            if after != before:
+                target[row_id] = after
+                diff.append({'collection': kind, 'id': row_id, 'before': before, 'after': after,
+                             'fields': sorted(key for key in fields if before is None or key not in before or before[key] != fields[key])})
+    return diff
+
+
+def sync_board(changes: dict, folder_id: str, *, known, apply: bool = False,
+               client_secret: Path, token_path: Path, session=None) -> dict:
+    """변경 파일을 팀 드라이브의 board.json에 행 단위로 반영한다. apply가 아니면 바뀔 행만 돌려주고 쓰지 않는다."""
+    if not NAME.fullmatch(folder_id):
+        raise ValueError(f'드라이브 폴더 ID 형식이 아니에요: {folder_id!r}')
+    apply_board_changes({}, changes, known)  # 형식 오류는 로그인·네트워크 전에 거른다
+    session = session or authorized_session(client_secret, token_path, interactive=False)
+    file_id = _find(session, f"'{folder_id}' in parents and name='board.json' and trashed=false")
+    if file_id is None:
+        raise ValueError('드라이브 폴더에 board.json이 없어요. 보드 화면에서 ‘시작 데이터 넣기’를 먼저 해 주세요.')
+
+    def get(**params):
+        response = session.get(f'{API}/{file_id}', params={**params, 'supportsAllDrives': 'true'})
+        response.raise_for_status()
+        return response.json()
+
+    # shortcut: 드라이브는 조건부 저장이 없어, 쓰기 직전에 버전을 확인하고 바뀌었으면 한 번만 다시 읽는다(board/index.html의 save와 같은 한계). 같은 순간 저장이 겹치면 한쪽이 덮일 수 있다. 팀이 커지면 구글 시트나 DB로 옮긴다.
+    for retry in (False, True):
+        seen = get(fields='version')['version']
+        board = get(alt='media')
+        diff = apply_board_changes(board, changes, known)
+        if not apply or not diff:
+            return {'applied': False, 'changes': diff}
+        if retry or get(fields='version')['version'] == seen:
+            break
+    response = session.patch(f'{UPLOAD}/{file_id}', params={'uploadType': 'media', 'fields': 'version', 'supportsAllDrives': 'true'},
+                             data=json.dumps(board, ensure_ascii=False).encode('utf-8'), headers={'Content-Type': 'application/json'})
+    response.raise_for_status()
+    return {'applied': True, 'version': response.json()['version'], 'changes': diff}
