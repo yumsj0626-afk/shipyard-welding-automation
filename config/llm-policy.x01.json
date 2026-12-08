@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "model": "gpt-6-luna",
+  "project_id": null,
+  "approved_for_paid_calls": false,
+  "data_policy": "SYNTHETIC_DEV_ONLY",
+  "max_input_tokens": 12000,
+  "max_output_tokens": 1000,
+  "request_timeout_seconds": 15,
+  "report_deadline_seconds": 45,
+  "run_deadline_seconds": 180,
+  "report_budget_micro_usd": 5100,
+  "run_budget_micro_usd": 50000,
+  "project_budget_micro_usd": 6120000,
+  "input_sha256": {},
+  "max_model_calls_per_report": 3
+}
