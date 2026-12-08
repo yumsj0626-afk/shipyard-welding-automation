@@ -43,7 +43,7 @@
 | 모델 | `gpt-6-luna`, reasoning effort none. temperature·seed는 보내지 않는다(통제 불가) | `config/llm-policy.json`, `src/shipyard/responses.py` |
 | 호출당 토큰 상한 | 입력 12,000 / 출력 1,000 | `config/llm-policy.json` |
 | 시간 제한 | 요청 15초, 보고 45초, 실행 180초 | 같은 곳 |
-| 실행·보고 예산 | 실행 $0.05, 보고 $0.005 | 같은 곳 |
+| 정책 파일 | ☐ X01 전용 템플릿: `config/llm-policy.json`에 `max_model_calls_per_report: 3`, 보고 예산 5,100 micro-USD 이상(3호출 × 1,700). 실행 예산 $0.05는 그대로. 지금 템플릿은 상한 2, 보고 $0.005라 그대로 쓸 수 없다 | `docs/x01-arms.md` 「유료 실행 전에 남은 결정」 |
 | 프롬프트 | B3 `report-v3` + `review-v1`, C `split-interpret-v1`·`split-verify-v1`·`split-coordinate-v1`. ☐ 팀 검토 후 이 버전으로 동결(고치면 버전을 올린다) | X01 `docs/x01-arms.md`, manifest `report_adapter` |
 | 선급 조항 | `references-local/kr-2026-part2-rules.jsonl` (SHA-256 `bed02c540b45c48e5dfea8ca1c68d4fbeee06f0163a33f1c0b26c38be24f887f`), 하이브리드 검색(`text-embedding-3-large`, rrf k=60 top 50). manifest `rule_knowledge.sha256`은 `25abcd1dee4894b07f8be1b560e378e5a0559556a22a2fcec252f3ecd150f249`이어야 한다 | 2026-12-09 시연 manifest |
 | 과거 결과 검색 | **끈다** (`--history`를 주지 않는다) | 아래 이유 |
@@ -91,7 +91,7 @@
 | 합계 | **약 $0.2 이하** |
 
 - 지금 원장(`artifacts/llm-budget.sqlite3`)은 상한 $0.10에 남은 한도가 약 $0.068이라 48회를 못 담는다. 상한은 바꿀 수 없다.
-- ☐ X01이 추가한 `--llm-ledger <경로>`로 **새 원장 파일**을 쓰고, 상한을 ☐ $0.30으로 둔다. 기존 원장은 그대로 보관한다.
+- ☐ X01이 추가한 `--llm-ledger <경로>`로 **새 원장 파일**을 쓰고, 상한을 ☐ $0.70으로 둔다. 기대 비용은 약 $0.2지만, 모든 호출이 토큰 상한을 다 쓰는 최악의 경우는 360호출 × $0.0017 ≈ $0.61이다. 계획한 48회가 중간에 원장 때문에 끊기지 않게 최악의 경우를 덮는다. 새 원장의 상한은 처음 연 값으로 고정된다. 기존 원장은 그대로 보관한다.
 
 ## 8. 기존 실제 실행의 위치
 
@@ -103,7 +103,7 @@
 
 1. ☐ **범위 결정 기록.** 2026-12-09에 범위 밖으로 둔 B 대 C 비교를 다시 넣는다는 결정을 DEC-10으로 남긴다(`README.md` 200행과 맞춘다).
 2. ☐ **정답표 검토.** 8개 사례의 `oracle.json`·`truth.jsonl`을 팀이 검토하고 `review_status`를 고친다. 지금은 8개 모두 검토 전이다(D01–D04 `INDEPENDENT_AGENT_DRAFT_HUMAN_TEAM_REVIEW_PENDING`, V1·V2·V3·V6 `SAME_AGENT_DRAFT_HUMAN_REVIEW_PENDING`). 검토 결과 V6의 clarify가 허용 행동으로 바뀌면 그대로 반영한다.
-3. ☐ **X01 병합과 fake 검증.** 두 구성이 8개 사례 모두에서 fake 실행과 독립 채점을 통과한다.
+3. ☑ **X01 병합과 fake 검증.** 두 구성이 8개 사례 모두에서 fake 실행과 독립 채점을 통과한다(2026-12-09, `tests/test_x01_arms.py`, CLI `--report-mode fake --agent-arch split`).
 4. ☐ **프롬프트 동결.** 두 구성의 프롬프트를 같은 에이전트가 썼으므로 팀원이 한 번 읽고 버전을 고정한다.
 5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: `(미정)`. 실행 전에 아래가 빈 출력이어야 하고, 48회의 manifest `source_sha256`이 모두 같아야 한다.
 
@@ -111,7 +111,7 @@
    git diff --stat <동결 커밋> -- src evaluation data simulation config pyproject.toml uv.lock
    ```
 
-6. ☐ **사례별 정책.** 8개 사례 각각 `prepare-case-policy --case <사례> --approve`로 정책 파일을 만든다(API 호출 없음).
+6. ☐ **사례별 정책.** 8개 사례 각각 `prepare-case-policy --case <사례> --template <X01 템플릿> --output config/llm-policy.<사례>.x01.local.json --approve`로 정책 파일을 만든다(API 호출 없음). 두 구성은 같은 파일을 쓴다. 기존 `config/llm-policy.<사례>.local.json`은 상한 2라 그대로 둔다.
 7. ☐ **사용자 승인.** 사례 8개, 48회, 원장 상한과 예산을 사용자가 승인한다.
 
 ## 이 문서가 다루지 않는 것
