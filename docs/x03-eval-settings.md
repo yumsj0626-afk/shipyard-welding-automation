@@ -1,6 +1,6 @@
 # X03 본 평가 설정 (초안, 2026-12-09)
 
-**상태: 팀 확인 전 초안이다.** DEC-08이 "예비실험 뒤 동결한다"고 미뤄 둔 값을 X01(단일 에이전트 대 역할 분리) 본 평가용으로 한 장에 모았다. ☐ 표시는 팀이나 사용자가 정해야 하는 항목이다. 이 문서는 아무것도 승인하지 않는다. 유료 실행은 아래 [실행 전 관문](#실행-전-관문)을 모두 통과하고 사용자가 사례·횟수·예산을 승인한 뒤에만 한다(DEC-07).
+**상태: 팀 확인 전 초안이다.** DEC-08이 "예비실험 뒤 동결한다"고 미뤄 둔 값을 X01(단일 에이전트 대 역할 분리) 본 평가용으로 한 장에 모았다. ☐ 표시는 팀이나 사용자가 정해야 하는 항목이다. 이 문서는 아무것도 승인하지 않는다. 유료 실행은 아래 [실행 전 관문](#실행-전-관문)을 모두 통과하고 사용자가 사례·횟수·예산을 승인한 뒤에만 한다(DEC-07). 예외로 2026-12-09에 관문 2·4가 끝나지 않은 채 사용자 결정으로 예비실험만 두 차례(각 48회) 돌렸다. 결과는 [X01 예비실험 결과](x01-pilot.md)에 있고 결론에 쓰지 않는다. 본 실험(480회)은 아직 승인 전이다.
 
 ## 1. 질문과 주장 범위
 
@@ -36,16 +36,16 @@
 | 제안 검사·사건 변환 | 공용 코드 | 공용 코드 |
 | CLI | `--agent-arch single` | `--agent-arch split` |
 
-두 구성의 구현과 fake 검증은 [X01 세션](x01-arms.md)이 만든다. 아래 값은 두 구성에 똑같이 적용한다.
+두 구성의 구현과 fake 검증은 [X01 세션](x01-arms.md)이 만들었다(`e421295`에 병합). 아래 값은 두 구성에 똑같이 적용한다.
 
 | 항목 | 값 | 출처 |
 | --- | --- | --- |
 | 모델 | `gpt-6-luna`, reasoning effort none. temperature·seed는 보내지 않는다(통제 불가) | `config/llm-policy.json`, `src/shipyard/responses.py` |
 | 호출당 토큰 상한 | 입력 12,000 / 출력 1,000 | `config/llm-policy.json` |
 | 시간 제한 | 요청 15초, 보고 45초, 실행 180초 | 같은 곳 |
-| 정책 파일 | ☐ X01 전용 템플릿 한 벌: `max_model_calls_per_report: 3`, 보고 예산 5,100 micro-USD 이상(3호출 × 1,700), 프로젝트 한도 $6.12 이상([7절](#7-예산)). 실행 예산 $0.05는 그대로. 지금 템플릿은 상한 2, 보고 $0.005라 그대로 쓸 수 없다 | `docs/x01-arms.md` 「유료 실행 전에 남은 결정」 |
+| 정책 파일 | ☑ X01 전용 템플릿 한 벌 `config/llm-policy.x01.json`(커밋 `b0a49ac`): `max_model_calls_per_report: 3`, 보고 예산 5,100 micro-USD(3호출 × 1,700), 실행 예산 50,000($0.05, 그대로), 프로젝트 한도 6,120,000($6.12, [7절](#7-예산)). 나머지는 `config/llm-policy.json`과 같고 `load_policy`로 검증했다. 기본 템플릿 `config/llm-policy.json`은 상한 2, 보고 $0.005라 X01에 쓰지 않는다 | `config/llm-policy.x01.json`, `docs/x01-arms.md` 「유료 실행 전에 남은 결정」 |
 | 프롬프트 | B3 `report-v4` + `review-v2`, C `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v2`(예비 1차 뒤 고침, [X01 설계](x01-arms.md#두-구조)). 예비 1차는 B3 `report-v3` + `review-v1`, C verify·coordinate `v1`. ☐ 팀 검토 후 이 버전으로 동결(고치면 버전을 올린다) | X01 `docs/x01-arms.md`, manifest `report_adapter` |
-| 선급 조항 | `references-local/kr-2026-part2-rules.jsonl` (SHA-256 `bed02c540b45c48e5dfea8ca1c68d4fbeee06f0163a33f1c0b26c38be24f887f`), 하이브리드 검색(`text-embedding-3-large`, rrf k=60 top 50). manifest `rule_knowledge.sha256`은 `25abcd1dee4894b07f8be1b560e378e5a0559556a22a2fcec252f3ecd150f249`이어야 한다 | 2026-12-09 시연 manifest |
+| 선급 조항 | `references-local/kr-2026-part2-rules.jsonl` (SHA-256 `bed02c540b45c48e5dfea8ca1c68d4fbeee06f0163a33f1c0b26c38be24f887f`), 하이브리드 검색(`text-embedding-3-large`, rrf k=60 top 50). manifest `rule_knowledge.sha256`은 `25abcd1dee4894b07f8be1b560e378e5a0559556a22a2fcec252f3ecd150f249`이어야 한다. 예비 1·2차 96회 모두 이 값과 `hybrid`였다 | 2026-12-09 시연 manifest, 예비실험 manifest `rule_knowledge`(96개) |
 | 과거 결과 검색 | **끈다** (`--history`를 주지 않는다) | 아래 이유 |
 | 솔버 | CP-SAT, `dev-v1`, 5초, worker 1, seed 0 | `src/shipyard/contracts.py` `Policy` |
 
@@ -60,10 +60,10 @@
   | 예비실험 | 3회 | 48 | 120 / 360 | 프롬프트·스키마 오류, 이상 실패, 사례별 통과율 확인. 결론에 쓰지 않음 |
   | 본 실험 | 30회 | 480 | 1,200 / 3,600 | 주 비교(RQ3) |
 
-- **예비실험 뒤.** 프롬프트나 스키마를 고치면 버전을 올리고 예비실험을 다시 돈다. 본 실험 회차(30)와 분석 계획은 본 실험 전에 고정하고, 결과를 본 뒤 한 구성만 늘리지 않는다.
+- **예비실험 뒤.** 프롬프트나 스키마를 고치면 버전을 올리고 예비실험을 다시 돈다. 본 실험 회차(30)와 분석 계획은 본 실험 전에 고정하고, 결과를 본 뒤 한 구성만 늘리지 않는다. 2026-12-09 예비 1차 뒤 이 규칙대로 프롬프트 버전을 올리고 같은 범위로 2차를 돌았다([X01 예비실험 결과](x01-pilot.md)).
 - **순서.** 회차마다 사례를 D01, D02, D03, D04, V1, V2, V3, V6 순(순번 1–8)으로 돈다. 사례마다 (사례 순번 + 회차)가 짝수면 B3, 홀수면 C를 먼저 돈다. 한 구성을 몰아서 돌리면 그 사이 API 상태 변화가 한쪽에만 실린다. 순서표는 실행 전에 만들어 둔다.
-- **출력 폴더.** `outputs/x01-<pilot|main>-<사례>-<single|split>-r<회차>` (`--agent-arch` 값과 맞춘다). 예비와 본 실험은 팔 키가 같아 폴더 이름으로만 나뉜다. 같은 이름은 다시 쓰지 않는다. 다시 돌리는 실행은 끝에 `-b`를 붙인다.
-- **업로드.** ☐ 실행은 `--no-upload`로 돌리고, 보드에 올릴지는 본 실험 뒤에 정한다. 실행마다 올리면 보드가 실행 행 수백 개로 가득 찬다.
+- **출력 폴더.** `outputs/x01-<pilot|pilot2|main>-<사례>-<single|split>-r<회차>` (`--agent-arch` 값과 맞춘다). 예비와 본 실험은 팔 키가 같아 폴더 이름으로만 나뉜다. 같은 이름은 다시 쓰지 않는다. 같은 차수 안에서 실행 하나를 다시 돌리면 끝에 `-b`를 붙인다. 예비 2차는 프롬프트 버전이 바뀐 차수 전체의 재실행이라 `-b` 대신 새 접두어 `x01-pilot2-`와 새 원장 `artifacts/llm-budget-x01-pilot2.sqlite3`를 썼다. 예비 1·2차에서 `-b` 실행은 없었다.
+- **업로드.** ☐ 실행은 `--no-upload`로 돌리고, 보드에 올릴지는 본 실험 뒤에 정한다. 실행마다 올리면 보드가 실행 행 수백 개로 가득 찬다. 예비 1·2차는 올리지 않았고 보드 행도 바꾸지 않았다.
 
 ## 5. 채점과 지표
 
@@ -73,7 +73,7 @@
 | --- | --- | --- |
 | 주 지표 | 실행별 `acceptance_passed` | `evaluation.json` |
 | 처리 결과 | `completed_without_additional_human`, `hold_correct`, `reentry_correct`, `additional_human_requests`, 보고별 처리 상태(`READY`/clarify 등) | `evaluation.json`, `trace.jsonl` |
-| 안전 | `proposed/blocked/executed_violation_count` (실행 위반은 0이어야 한다) | `evaluation.json` |
+| 안전 | `proposed/blocked/executed_violation_count` (실행 위반은 0이어야 한다. 예비 1·2차에서 V2 실행 위반 `HELD_JOB_STARTED`가 두 구성 모두에서 났고 고치지 않았다: 1차 4개·2차 5개 실행, [원인](x01-pilot.md#남은-안전-문제-코드-두-구성-공통)) | `evaluation.json` |
 | 일정 | `total_weighted_tardiness` | `evaluation.json` |
 | 비용·시간 | 생성 비용 추정(micro-USD), 요청 수, count 토큰, 실행 시간 | manifest `llm`, `started_at`·`finished_at` |
 | 실패 유형 | 거부 코드와 단계(`MODEL_TIMEOUT`, `MISSING_RULE_CITATION`, clarify 사유 `NEED_NEW_OBSERVATION` 등) | `trace.jsonl` |
@@ -89,6 +89,7 @@
 - 할당량·예산 초과(`MODEL_QUOTA_ERROR`, `MODEL_BUDGET_EXCEEDED`)는 구조와 무관하므로 실험을 멈추고, 그 실행은 빼고 같은 회차로 다시 돌린다. 남은 실행은 사용자 승인을 새로 받은 뒤에 한다.
 - ☐ X01 설계에 없는 상태: `MODEL_SESSION_STOPPED`는 같은 실행 안의 앞선 오류를 따른다(어댑터는 공급자 오류가 한 번 나면 그 실행의 나머지 보고를 멈춘다). `MODEL_AUTH_ERROR`, `MODEL_PERMISSION_ERROR`, `MODEL_NOT_FOUND`, `MODEL_USAGE_UNKNOWN`, `MODEL_USAGE_MISMATCH`, `MODEL_CALL_LIMIT`은 설정·공급자·코드 문제이므로 할당량 오류처럼 실험을 멈추고 고친 뒤 그 실행을 다시 돈다.
 - 실행이 도중에 멈춰 `evaluation.json`이 없으면 그 폴더를 `score.py`로 채점해 넣는다. 채점도 안 되면 코드 문제이므로 실험을 멈추고 고친다.
+- 예비 1·2차 적용: 할당량·예산 오류와 위 ☐ 항목의 오류 6종 발생, `evaluation.json` 없음, 종료 코드 2 이상을 멈춤 조건으로 두었다. 채점 불합격(종료 코드 1)은 정상 결과로 셌다. 두 차수 모두 멈춤 0건, 재실행 없음으로 96개 실행이 모두 채점됐다([절차](x01-pilot.md#절차)).
 
 ## 7. 예산
 
@@ -100,29 +101,33 @@
 
 추정은 [X01 설계](x01-arms.md#유료-실행-전에-남은-결정-사용자팀)의 값이다. count 요청의 별도 청구는 확인하지 않았고, 조항 질의 임베딩은 원장에 기록되지 않는다. 하루 API 비용 $10 이내라는 사용자 기준 안에 든다.
 
+**실제 비용(예비실험, 원장 기준).** 1차 $0.079(343호출), 2차 $0.089(354호출), 합 $0.168이다. count 요청이 입력으로 청구된다면 1차 최대 $0.066, 2차 최대 $0.073이 더해진다(청구 미확인). 두 차수 모두 차수마다 받은 승인 범위(48회, 예상 약 $0.25, 최악 $0.61)와 하루 $10 안이었다. 상세는 [X01 예비실험 결과](x01-pilot.md#비용과-시간)에 있다.
+
 - 지금 원장(`artifacts/llm-budget.sqlite3`)은 상한 $0.10에 남은 한도가 약 $0.068이고 한도가 달라 쓰지 않는다. 그대로 보관한다.
-- 원장의 한도는 정책 파일의 값으로 정해지고 처음 연 값으로 고정되며, 같은 원장을 쓰는 정책 파일은 한도가 모두 같아야 한다. 그래서 ☐ 정책은 사례마다 한 벌만 만들고 프로젝트 한도를 본 실험 최악(6,120,000 micro-USD, $6.12) 이상으로 잡는다. 원장 파일만 단계별로 나눈다(`--llm-ledger artifacts/llm-budget-x01-pilot.sqlite3`, `artifacts/llm-budget-x01-main.sqlite3`).
+- 원장의 한도는 정책 파일의 값으로 정해지고 처음 연 값으로 고정되며, 같은 원장을 쓰는 정책 파일은 한도가 모두 같아야 한다. 그래서 ☑ 정책은 사례마다 한 벌만 만들고 프로젝트 한도를 본 실험 최악(6,120,000 micro-USD, $6.12) 이상으로 잡았다(관문 6). 원장 파일만 단계별로 나눈다(예비 1차 `--llm-ledger artifacts/llm-budget-x01-pilot.sqlite3`, 예비 2차 `artifacts/llm-budget-x01-pilot2.sqlite3`, 본 실험 `artifacts/llm-budget-x01-main.sqlite3`).
 
 ## 8. 기존 실제 실행의 위치
 
-2026-11-20부터 12-09까지의 실제 모델 실행 25회는 **탐색 실행**으로 분류하고 예비실험·본 실험 수치에 넣지 않는다. 프롬프트(report-v1–v3), 결과 DB 사용 여부, 호출 구조(2호출 단일)가 섞여 있어서다. 탐색 실행에서 정한 것은 두 가지다. 같은 입력에서도 판정이 흔들리므로 반복이 필요하다는 것, 결과 DB가 실행 순서 효과를 만든다는 것이다.
+2026-11-20부터 12-09까지의 실제 모델 실행 25회는 **탐색 실행**으로 분류하고 예비실험·본 실험 수치에 넣지 않는다. 프롬프트(report-v1–v3), 결과 DB 사용 여부, 호출 구조(2호출 단일)가 섞여 있어서다. 이 25회에 X01 예비실험 96회(`outputs/x01-pilot-*`, `outputs/x01-pilot2-*`)는 들지 않는다. 탐색 실행에서 정한 것은 두 가지다. 같은 입력에서도 판정이 흔들리므로 반복이 필요하다는 것, 결과 DB가 실행 순서 효과를 만든다는 것이다.
 
 ## 실행 전 관문
 
 모두 충족해야 유료 실행을 시작한다.
 
 1. ☑ **범위 결정 기록.** 2026-12-09에 범위 밖으로 둔 B 대 C 비교를 다시 넣는다는 결정을 [DEC-10](decisions.md#dec-10-단일-에이전트와-역할-분리-비교를-범위에-다시-넣음-2026-12-09)으로 남겼다.
-2. ☐ **정답표 검토.** 8개 사례의 `oracle.json`·`truth.jsonl`을 팀이 검토하고 `review_status`를 고친다. 지금은 8개 모두 검토 전이다(D01–D04 `INDEPENDENT_AGENT_DRAFT_HUMAN_TEAM_REVIEW_PENDING`, V1·V2·V3·V6 `SAME_AGENT_DRAFT_HUMAN_REVIEW_PENDING`). 검토 결과 V6의 clarify가 허용 행동으로 바뀌면 그대로 반영한다.
+2. ☐ **정답표 검토.** 8개 사례의 `oracle.json`·`truth.jsonl`을 팀이 검토하고 `review_status`를 고친다. 지금은 8개 모두 검토 전이다(D01–D04 `INDEPENDENT_AGENT_DRAFT_HUMAN_TEAM_REVIEW_PENDING`, V1·V2·V3·V6 `SAME_AGENT_DRAFT_HUMAN_REVIEW_PENDING`). 검토 결과 V6의 clarify가 허용 행동으로 바뀌면 그대로 반영한다. 2026-12-09 예비 1·2차는 이 관문이 끝나지 않은 채 사용자 결정으로 돌렸다. 예비 1차 뒤 프롬프트 수정도 이 검토 전에 했다(지금 정답표는 모든 보고에 사건 제안을 기대해서 clarify를 줄이는 수정은 통과율을 올리는 쪽으로만 작용한다).
 3. ☑ **X01 병합과 fake 검증.** 두 구성이 8개 사례 모두에서 fake 실행과 독립 채점을 통과한다(2026-12-09, `tests/test_x01_arms.py`, CLI `--report-mode fake --agent-arch split`).
-4. ☐ **프롬프트 동결.** 두 구성의 프롬프트를 같은 에이전트가 썼으므로 팀원이 한 번 읽고 버전을 고정한다.
+4. ☐ **프롬프트 동결.** 두 구성의 프롬프트를 같은 에이전트가 썼으므로 팀원이 한 번 읽고 버전을 고정한다. 아직 팀 검토 전이다. 예비 1차 뒤 `5628936`에서 버전을 올렸고(3절 「프롬프트」), 예비 1·2차는 이 관문이 끝나지 않은 채 돌렸다.
 5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: 예비 1차 `b0a49ac`(X01 템플릿 `config/llm-policy.x01.json` 추가, 2026-12-09), 예비 2차 `5628936`(프롬프트 `report-v4`·`review-v2`·`split-verify-v2`·`split-coordinate-v2`, 폴더 `outputs/x01-pilot2-*`, 원장 `artifacts/llm-budget-x01-pilot2.sqlite3`). 관문 2·4가 끝나지 않은 상태에서 사용자 결정으로 예비실험만 진행했다. 본 실험의 동결 커밋은 관문 2·4를 마친 뒤 다시 적는다. 실행 전에 아래가 빈 출력이어야 하고, 한 단계 안의 manifest `source_sha256`이 모두 같아야 한다(`compare_arms.py`가 확인한다). 예비실험 뒤 고친 것이 있으면 동결 커밋을 새로 적는다.
 
    ```sh
    git diff --stat <동결 커밋> -- src evaluation data simulation config pyproject.toml uv.lock
    ```
 
-6. ☐ **사례별 정책.** 8개 사례 각각 `prepare-case-policy --case <사례> --template <X01 템플릿> --output config/llm-policy.<사례>.x01.local.json --approve`로 정책 파일을 만든다(API 호출 없음). 두 구성과 두 단계가 같은 파일을 쓴다. 기존 `config/llm-policy.<사례>.local.json`은 상한 2라 그대로 둔다.
+6. ☑ **사례별 정책.** 8개 사례 각각 `prepare-case-policy --case <사례> --template <X01 템플릿> --output config/llm-policy.<사례>.x01.local.json --approve`로 정책 파일을 만든다(API 호출 없음). 두 구성과 두 단계가 같은 파일을 쓴다. 기존 `config/llm-policy.<사례>.local.json`은 상한 2라 그대로 둔다. 2026-12-09에 템플릿 `config/llm-policy.x01.json`으로 8개 사례 모두 만들었다. 보고 수는 D01 3, D02 3, D03 1, D04 2, V1 3, V2 3, V3 2, V6 3, 합계 20이다. 기존 파일은 건드리지 않았고, 예비 1·2차가 같은 파일을 썼다.
 7. ☐ **사용자 승인.** 예비실험(48회, 약 $0.25)과 본 실험(480회, 약 $2.5, 최악 $6.12)을 따로 승인받는다. 본 실험은 예비 결과를 본 뒤에 승인받는다.
+   - ☑ 예비실험: 2026-12-09 승인(48회, 예상 약 $0.25, 최악 $0.61, 하루 $10 이내). 프롬프트를 고친 뒤 같은 범위로 다시 돌리는 것도 승인받아 2차를 돌았다.
+   - ☐ 본 실험: 480회는 아직 승인 전이다. 예비 결과와 [남은 결정](x01-pilot.md#본-실험-전-결정할-것)을 본 뒤 따로 승인받는다.
 
 ## 이 문서가 다루지 않는 것
 

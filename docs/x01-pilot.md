@@ -11,12 +11,44 @@
 | 선급 조항 | 켬(`references-local/kr-2026-part2-rules.jsonl`, 하이브리드 검색). manifest `rule_knowledge.sha256` = `25abcd1d…f249` |
 | 결과 DB | 끔(`--history` 없음) |
 | 순서 | 회차마다 D01→V6, 사례마다 (순번 + 회차)가 짝수면 single 먼저. 순서표는 `outputs/tables/x01-pilot{,2}-order.csv`(실행 전 작성) |
-| 업로드 | 안 함(`--no-upload`) |
-| 1차 | 동결 커밋 `b0a49ac`. 프롬프트 B3 `report-v3`+`review-v1`, C `split-interpret-v1`·`split-verify-v1`·`split-coordinate-v1`. 원장 `artifacts/llm-budget-x01-pilot.sqlite3` |
-| 2차 | 동결 커밋 `5628936`. 프롬프트 B3 `report-v4`+`review-v2`, C `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v2`. 원장 `artifacts/llm-budget-x01-pilot2.sqlite3` |
+| 업로드 | 안 함(`--no-upload`). 보드 행도 바꾸지 않았다 |
+| 1차 | 동결 커밋 `b0a49ac`. 프롬프트 B3 `report-v3`+`review-v1`, C `split-interpret-v1`·`split-verify-v1`·`split-coordinate-v1`. 폴더 `outputs/x01-pilot-*`, 원장 `artifacts/llm-budget-x01-pilot.sqlite3` |
+| 2차 | 동결 커밋 `5628936`(`55a79ec`에서 X03 관문 5에 기록). 프롬프트 B3 `report-v4`+`review-v2`, C `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v2`. 폴더 `outputs/x01-pilot2-*`, 원장 `artifacts/llm-budget-x01-pilot2.sqlite3`. 순서는 1차와 같다 |
 | 관문 | 관문 2(정답표 팀 검토)·4(프롬프트 동결)가 끝나지 않은 채 사용자 결정으로 진행했다 |
+| 승인 | 사용자 결정(2026-12-09): 예비 48회(예상 약 $0.25, 최악 $0.61), 프롬프트를 고친 뒤 같은 범위로 다시 돌리기, 하루 API 비용 $10 이내. 본 실험 480회는 예비 결과를 본 뒤 따로 승인받는다(아직 승인 전) |
 
-자동 재실행은 없었다. 두 차수 모두 멈춰야 하는 오류(할당량·예산·인증·호출 상한·사용량 불일치)는 0건이었고 96개 실행이 모두 채점됐다.
+## 절차
+
+**정책 준비.** X01 템플릿 `config/llm-policy.x01.json`(커밋 `b0a49ac`)은 보고당 호출 상한 3, 보고 예산 5,100, 실행 예산 50,000, 프로젝트 한도 6,120,000 micro-USD이고, 나머지는 `config/llm-policy.json`과 같다. `load_policy`로 검증했다. 사례별 정책은 `prepare-case-policy --case <사례> --template config/llm-policy.x01.json --output config/llm-policy.<사례>.x01.local.json --approve`로 만들었다(API 호출 없음). 보고 수는 D01 3, D02 3, D03 1, D04 2, V1 3, V2 3, V3 2, V6 3, 합계 20이다. 두 차수와 두 구성이 같은 정책 파일을 썼다. 기존 `config/llm-policy.<사례>.local.json`은 건드리지 않았다.
+
+**실행.** 실행 전에 만든 순서표(`outputs/tables/x01-pilot{,2}-order.csv`)를 한 줄씩 순차로 돌렸다. 회차 1–3마다 D01, D02, D03, D04, V1, V2, V3, V6(순번 1–8)를 돌고, (순번 + 회차)가 짝수면 single을 먼저 돈다. 실행 스크립트는 저장소 밖 임시 파일이고, 실행마다 종료 코드·시간·`evaluation.json` 유무를 `outputs/tables/x01-pilot{,2}-runlog.csv`에 남겼다. 자동 재실행은 없었다.
+
+**멈춤 조건.** 셋 중 하나가 나면 다음 실행으로 넘어가지 않고 멈춘다([X03 6절](x03-eval-settings.md#6-실패와-중단)).
+
+- `MODEL_QUOTA_ERROR`·`MODEL_BUDGET_EXCEEDED`·`MODEL_AUTH_ERROR`·`MODEL_PERMISSION_ERROR`·`MODEL_NOT_FOUND`·`MODEL_USAGE_UNKNOWN`·`MODEL_USAGE_MISMATCH`·`MODEL_CALL_LIMIT` 발생
+- `evaluation.json` 없음
+- 종료 코드 2 이상
+
+채점 불합격(종료 코드 1)은 정상 결과로 셌다. 두 차수 모두 멈춤은 0건이었고 96개 실행이 모두 채점됐다. 종료 코드는 1차 0이 14회·1이 34회, 2차 0이 26회·1이 22회다(`runlog.csv`).
+
+**첫 실행 확인.** 1차 첫 실행의 manifest에서 `rule_knowledge.sha256`(`25abcd1d…f249`), `report_adapter`의 구조·호출 상한 3·프롬프트 버전, 결과 DB 꺼짐을 확인했다. 2차는 첫 2회(D01 single·split)에서 프롬프트 버전, 조항 해시, 같은 `source_sha256`을 확인했다. 한 차수 안의 `source_sha256`은 모두 같고(1차 `c3a0327d…`, 2차 `0feed24d…`), 96회 모두 결과 DB가 꺼져 있었다(`runs.csv`의 `history`).
+
+**재현 명령.** 실행 하나의 모양이다. `[2]`는 2차일 때만 붙인다. 유료 실행이라 다시 돌리려면 사용자 승인이 필요하고(DEC-07), 같은 폴더 이름은 다시 쓰지 않는다.
+
+```sh
+UV_CACHE_DIR=artifacts/uv-cache artifacts/uv-bootstrap/bin/uv run --locked --offline --extra llm --extra drive \
+  --env-file .env.local python -m shipyard experiment --case <사례> \
+  --output outputs/x01-pilot[2]-<사례>-<single|split>-r<회차> --report-mode responses --allow-paid \
+  --llm-policy config/llm-policy.<사례>.x01.local.json --llm-ledger artifacts/llm-budget-x01-pilot[2].sqlite3 \
+  --agent-arch <single|split> --rules references-local/kr-2026-part2-rules.jsonl --no-upload
+```
+
+`artifacts/uv-bootstrap`과 `.env.local`은 이 컴퓨터의 실행 환경이다. 다른 환경에서는 [X01 설계](x01-arms.md#실행과-집계)의 `uv run` 모양을 쓴다. 집계는 차수마다 따로 한다. `x01-pilot-*`는 `x01-pilot2-*`와 겹치지 않는다.
+
+```sh
+python evaluation/compare_arms.py outputs/x01-pilot-* --output outputs/tables/x01-pilot
+python evaluation/compare_arms.py outputs/x01-pilot2-* --output outputs/tables/x01-pilot2
+```
 
 ## 통과율 (실행별 `acceptance_passed`)
 
@@ -33,9 +65,9 @@
 | **합계** | **11/24** (Wilson 28–65%) | **3/24** (4–31%) | **22/24** (74–98%) | **4/24** (7–36%) |
 | READY 보고 | 35/60 | 5/60 | 58/60 | 37/60 |
 
-`compare_arms.py`의 CMH 검정은 1차 p=0.002(층 5개), 2차 p=1.3×10⁻⁷(층 7개)이고, 두 차수 모두 한 팔이 실패 없는 층이 있어 공통 오즈비를 정할 수 없었다. 예비실험이라 서술만 한다.
+`compare_arms.py`의 CMH 검정은 1차 p=0.0022(층 5개), 2차 p=1.3×10⁻⁷(층 7개)이다. 두 차수 모두 한 층(사례) 안에서 B3 실패와 C 통과가 함께 나온 적이 없어 공통 오즈비(B3 대 C)의 분모가 0이 되고, 그래서 정할 수 없었다(`test.json`의 `odds_ratio`가 `null`). 예비실험이라 서술만 한다.
 
-READY로 끝난 보고는 두 차수·두 구성 모두 사건 종류가 정답표와 100% 일치했다. 실패는 모두 거부나 clarify에서 나왔다.
+READY로 끝난 보고는 두 차수·두 구성 모두 사건 종류가 정답표와 100% 일치했다(실행별 `evaluation.csv`의 `kind`와 `oracle.json`의 `expected_events`). 실패는 모두 거부나 clarify에서 나왔다.
 
 ## 비용과 시간
 
@@ -45,7 +77,7 @@ READY로 끝난 보고는 두 차수·두 구성 모두 사건 종류가 정답�
 | 생성 비용(원장) | $0.048 | $0.031 | $0.055 | $0.034 |
 | 평균 실행 시간 | 12.5초 | 16.0초 | 17.9초 | 27.2초 |
 
-원장 합계는 1차 $0.079(343호출), 2차 $0.089(354호출)이다. count 요청이 입력 토큰으로 청구된다면 1차 최대 $0.066, 2차 최대 $0.073이 더해지고, 청구 여부는 확인하지 않았다. 조항 검색 임베딩은 원장에 들어가지 않는다. 예산 승인(48회, 최악 $0.61)과 하루 $10 기준 안이다.
+원장 합계는 1차 $0.079(343호출, 79,352 micro-USD), 2차 $0.089(354호출, 88,680 micro-USD), 두 차수 합 $0.168이다. count 요청이 입력 토큰으로 청구된다면 1차 최대 $0.066, 2차 최대 $0.073이 더해지고, 청구 여부는 확인하지 않았다. 조항 검색 임베딩은 원장에 들어가지 않는다. 예산 승인(48회, 최악 $0.61)과 하루 $10 기준 안이다.
 
 ## 1차 실패와 프롬프트 수정
 
@@ -56,10 +88,10 @@ READY로 끝난 보고는 두 차수·두 구성 모두 사건 종류가 정답�
 | C | NEEDS_CLARIFICATION (`NEED_NEW_OBSERVATION`) | 49 | 근거 검증 역할이 조회 근거의 `ARRIVED_UNCOMMITTED`(보고와 함께 도착한 정상 근거)를 "미확정"으로 보고 지지하지 않았다(47건). 지지했는데도 `missing` 메모 때문에 조율이 clarify한 경우가 2건 |
 | C | NEEDS_CLARIFICATION (`AMBIGUOUS_REPORT`) | 3 | 해석 역할(V2·V6) |
 | C | INVALID_MODEL_RESPONSE (`MISSING_RULE_CITATION`) | 3 | V6 핏업, 근거 검증이 조항 없이 지지 |
-| B3 | INVALID_MODEL_RESPONSE (`EXPECTED_ONE_ALLOWED_FUNCTION_CALL`) | 8 | 모두 3회차 자기 검토. 거부된 출력은 기록되지 않았다 |
+| B3 | INVALID_MODEL_RESPONSE (`EXPECTED_ONE_ALLOWED_FUNCTION_CALL`) | 8 | 모두 3번째 호출(자기 검토). 거부된 출력은 기록되지 않았다 |
 | B3 | INVALID_MODEL_RESPONSE (`MISSING_RULE_CITATION`) | 2 | V6 핏업, 자기 검토가 조항을 비움 |
 | B3 | INVALID_PROPOSAL (`UNGROUNDED_REFERENCE`) | 5 | 근거 안의 연결 필드(`restriction_id` 4건, `related_evidence_ids` 1건)를 인용 |
-| B3 | NEEDS_CLARIFICATION | 10 | 대부분 앞 보고 실패의 연쇄 |
+| B3 | NEEDS_CLARIFICATION | 10 | 7건은 같은 실행에서 앞 보고가 거부된 뒤였다(`runs.csv`의 `report_outcomes`) |
 
 C의 해석 역할은 57건 모두 대상·관측 종류·후보 사건을 맞혔다. 조회가 빈 결과를 낸 경우는 0건이었다. fake 검증은 `split_fake_script`가 근거 검증을 항상 "지지"로 고정해 이 문제를 잡지 못했다.
 
@@ -69,10 +101,11 @@ C의 해석 역할은 57건 모두 대상·관측 종류·후보 사건을 맞�
 - 조항 인용 규칙을 두 구성 모두에 명시했다.
 - 자기 검토에는 "함수 호출 하나만, 글 없이"를 넣었다.
 - 조율에는 "`supported`를 따르고 `missing`은 메모"를 넣었다.
-- 형식 오류가 나면 출력 항목의 종류만 trace에 남긴다.
+- `EXPECTED_ONE_ALLOWED_FUNCTION_CALL`이 나면 출력 항목의 함수 이름이나 종류만 trace 공급자 메타데이터(`output_items`)에 남긴다. 글은 남기지 않는다(`responses.py`).
 - 넣은 문장은 계약·코드 검사에 있던 규칙이고 사례 특유의 답은 없다. 다만 본 실험과 같은 8개 사례의 결과를 보고 정답표 검토 전에 고쳤다.
+- 기본 2호출 단일 경로의 지시문도 `report-v4`가 되었다. manifest 모양은 같지만, 그 뒤 기본 경로 실행은 12-09 시연(`report-v3`)과 같은 조건이 아니다.
 
-수정 전에 검토 에이전트 4개(공정성, 정답 누출, 안전, 정확성)와 검증 에이전트 4개가 변경을 검토했다. 지적은 반영했고, 코드 문제는 아래 「남은 안전 문제」로 넘겼다.
+수정안은 커밋 전에 검토 에이전트 4개(공정성, 정답 누출, 안전, 정확성)와 검증 에이전트 4개가 검토했다. 지적은 반영했고, 처리기 fail-open 2건은 프롬프트 수정 범위 밖이라 아래 「남은 안전 문제」로 넘겼다. 테스트 388개가 통과했다(검사 줄만 더했고 테스트 수는 그대로다). fake 16회(8사례 × 2구성)도 채점을 통과했다.
 
 ## 2차 실패 (남은 프롬프트·스키마 문제, 고치지 않음)
 
@@ -101,18 +134,19 @@ B3에서는 `EXPECTED_ONE_ALLOWED_FUNCTION_CALL`·`UNGROUNDED_REFERENCE`가 0건
 - **처리기의 근거 거부.** 보류 사건의 도착 근거를 처리기가 거부하면(`INVALID_PUBLISHED_EVIDENCE` 등) 보류가 열리지 않는다. clarify하면 `EVIDENCE_PENDING`이 열리는 것과 반대다(`events.py` 245행 부근).
 - **보고와 근거의 불일치.** 보고는 불합격인데 함께 도착한 근거가 PASS이면 보류도 사람 요청도 남지 않는다(`events.py` 280–283행).
 
-세 건 모두 두 구성에 똑같이 작용해 비교의 공정성은 깨지 않는다. 그러나 본 실험 전에 고칠지 팀이 정해야 한다. 고치면 소스 해시가 바뀌므로 예비실험을 다시 돈다.
+세 건 모두 두 구성이 함께 쓰는 코드 경로라 한 구성만의 문제는 아니다. 그러나 본 실험 전에 고칠지 팀이 정해야 한다. 고치면 소스 해시가 바뀌므로 예비실험을 다시 돈다. 예비 2차 뒤 사용자 결정("손보지 말고")에 따라 위 문제는 프롬프트·코드 모두 고치지 않았다.
 
 ## 본 실험 전 결정할 것
 
-- C의 조항 인용 구조(위 1번). 지금 상태로 본 실험을 하면 결과는 주로 "C의 인용 사슬이 끊긴다"를 재는 것이 된다.
-- V2 안전 문제를 고칠지, 고친다면 예비실험을 다시 돌지.
-- 관문 2(정답표 검토)·4(프롬프트 동결). 정답표는 모든 보고에 사건 제안을 기대해서 clarify는 언제나 실패로 채점된다. 그래서 clarify를 줄이는 프롬프트 수정은 통과율을 올리는 쪽으로만 작용한다.
-- 본 실험 480회(약 $2.5, 최악 $6.12)의 승인과 실행 방식. 순차로 돌리면 약 3–4시간이 걸린다. 회차별 병렬 실행도 순서표를 지킬 수 있다.
+- C의 조항 인용 구조(위 1번). 지금 상태로 본 실험을 하면 결과는 주로 "C의 인용 사슬이 끊긴다"를 재는 것이 될 수 있다.
+- V2 안전 문제와 처리기 문제 2건(근거 거부, 보고와 근거의 불일치)을 고칠지, 고친다면 예비실험을 다시 돌지.
+- 관문 2(정답표 검토)·4(프롬프트 동결). 정답표는 모든 보고에 사건 제안을 기대해서(`expected_events`) clarify는 언제나 실패로 채점된다. 그래서 clarify를 줄이는 프롬프트 수정은 통과율을 올리는 쪽으로만 작용한다.
+- 본 실험 480회(약 $2.5, 최악 $6.12)의 승인과 실행 방식. 순차로 돌리면 2차 속도(평균 약 23초)로 약 3시간이 걸린다. 회차별 병렬 실행도 순서표를 지킬 수 있지만 아직 정하지 않았다.
 
 ## 자료 위치 (Git 밖, 로컬)
 
 - 실행 폴더: `outputs/x01-pilot-*`(1차), `outputs/x01-pilot2-*`(2차)
 - 집계: `outputs/tables/x01-pilot/`, `outputs/tables/x01-pilot2/` (`runs.csv`, `arms.csv`, `test.json`)
 - 순서표와 실행 기록: `outputs/tables/x01-pilot{,2}-order.csv`, `outputs/tables/x01-pilot{,2}-runlog.csv`
+- 실행 로그: `outputs/tables/x01-pilot-logs/`, `outputs/tables/x01-pilot2-logs/`
 - 원장: `artifacts/llm-budget-x01-pilot.sqlite3`, `artifacts/llm-budget-x01-pilot2.sqlite3`

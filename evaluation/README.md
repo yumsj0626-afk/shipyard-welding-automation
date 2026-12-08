@@ -19,9 +19,24 @@ uv run --locked python evaluation/score.py --run-dir outputs/D01 --oracle evalua
 
 D01–D04 실제 결과는 [검증 기록](../docs/next-steps.md), 평가 오류 주입은 [test_evaluation.py](../tests/test_evaluation.py), 입력 경계 검증은 [test_information_boundary.py](../tests/test_information_boundary.py)에 있다. 미래 사건은 driver/simulator만 읽고 도착한 근거만 controller에 전달한다. 폴더 분리만으로 정보 차단을 주장하지 않으며 악성 Python에 대한 OS 격리는 없다.
 
-후속 주 비교는 단일 에이전트+솔버와 역할 분리 에이전트+동일 솔버다. 같은 모델·자료·규칙·검사·호출/토큰 상한을 적용한다. 사례 수·반복·시드·제한시간·수치 통과 기준과 계산시간 반영은 예비실험 이후 고정한다. 생산 지연과 유효 WELD_START까지의 재개시간은 보조 지표다. 본 비교실험은 후속 범위다.
+주 비교(X01, RQ3)는 단일 에이전트(B3)+솔버와 역할 분리 에이전트(C)+동일 솔버다. 같은 모델·자료·규칙·검사·호출/토큰 상한을 적용한다. 사례 8개·반복(예비 3회, 본 30회)·실행 순서·지표·예산은 [X03 평가 설정 초안](../docs/x03-eval-settings.md)에 모았고, 팀 확인과 동결 전이다. 2026-12-09에 예비실험 두 차례(각 48회)를 돌렸고 결론에 쓰지 않는다([예비 결과](../docs/x01-pilot.md)). 본 실험(480회)은 관문 2(정답표 검토)·4(프롬프트 동결)와 사용자 승인 전이다. 생산 지연과 유효 WELD_START까지의 재개시간은 보조 지표다.
 
 `--report-mode fake` 실행도 같은 독립 평가자를 사용한다. 보고 어댑터의 `READY`나 모델의 자기 평가는 정답이 아니다. D01–D04 정형/fake의 실제 phase 기록과 독립 채점을 대조하되, 가짜 응답 대본 통과를 실제 모델의 한국어 이해 정확도로 해석하지 않는다.
+
+## 구성 비교 집계 (X01)
+
+`compare_arms.py`는 채점이 끝난 실행 폴더(`manifest.json`, `trace.jsonl`, `evaluation.json`)를 팔·사례·회차별로 모은다. 표준 라이브러리만 쓰고 런타임 코드를 import하지 않는다.
+
+```sh
+uv run --locked python evaluation/compare_arms.py outputs/x01-pilot2-* --output outputs/tables/x01-pilot2
+```
+
+- **출력.** `runs.csv`는 실행마다 팔·사례·회차·통과 여부·보고별 처리 결과·사람 요청·위반·토큰·비용·시간이다. `arms.csv`는 팔×사례와 팔 전체(`ALL`)의 통과 수와 Wilson 95% 구간이다. `ALL`은 사례마다 난이도가 달라 서술용이다. 팔이 정확히 둘이면 `test.json`에 사례를 층으로 둔 CMH 검정(연속성 보정 없음)과 Mantel–Haenszel 공통 오즈비·Robins–Breslow–Greenland 95% 구간이 나온다. 검정에는 두 팔 모두 돌렸고 통과와 불통과가 함께 있는 사례만 들어가고(`strata`), 오즈비를 정할 수 없으면 `null`이다.
+- **팔.** (구조, 보고당 호출 상한, 프롬프트 버전)으로 나눈다. 프롬프트를 고친 뒤의 실행은 다른 팔이 되고, 팔이 셋 이상이면 `test.json`을 만들지 않는다.
+- **거부.** 입력 방식(`report_mode`), 결과 DB 사용 여부, 소스 해시, 조항 해시가 섞이면 집계하지 않고 종료 코드 2로 끝난다. 그래서 fake 시험 실행이나 다른 코드의 실행이 함께 집계되지 않는다.
+- **폴더는 단계별로 나눠 넘긴다.** 예비실험과 본 실험은 팔 키가 같아 함께 넘기면 한 팔로 합쳐진다. 폴더 이름에 단계를 넣고(`x01-pilot-`, `x01-pilot2-`, `x01-main-`) 한 단계의 폴더만 넘긴다. 예비 1·2차도 따로 넘긴다. 둘은 소스 해시가 달라 함께 넘기면 집계가 거부된다.
+
+2026-12-09 예비 집계는 `outputs/tables/x01-pilot/`(1차)와 `outputs/tables/x01-pilot2/`(2차)에 있다(Git 밖, 로컬). 결과와 해석은 [X01 예비실험 결과](../docs/x01-pilot.md)에, 설계와 검정 계획은 [X01 설계](../docs/x01-arms.md#실행과-집계)에 있다.
 
 ## 선급 조항 검색 평가
 

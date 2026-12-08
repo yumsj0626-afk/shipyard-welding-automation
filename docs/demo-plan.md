@@ -63,7 +63,7 @@ uv run --locked --extra llm --extra drive python -m shipyard experiment --case D
 uv run --locked --extra llm --extra drive python -m shipyard experiment --case V1 --report-mode responses --llm-policy config/llm-policy.V1.local.json --allow-paid --rules references-local/kr-2026-part2-rules.jsonl --history artifacts/report-history-demo.sqlite3 --output outputs/demo-V1
 ```
 
-출력 폴더와 결과 DB 파일 이름은 실행할 때 새 이름으로 바꾼다.
+출력 폴더와 결과 DB 파일 이름은 실행할 때 새 이름으로 바꾼다. 지금 코드로 다시 돌리면 지시문은 `report-v4`다(2026-12-09 X01 예비 1차 뒤 수정, [X01 예비실험](x01-pilot.md)). 아래 [시연 실행 결과](#시연-실행-결과-2026-12-09)(`report-v3`)와 같은 조건이 아니다.
 
 | 단계 | 확인할 곳 | 기대 |
 | --- | --- | --- |
