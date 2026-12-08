@@ -11,10 +11,18 @@
 | 2회차 | 같은 대화에서 `propose` 또는 clarify | 근거 검증 역할: `supported`, `evidence_ids`, `restriction_ids`, `rule_refs`, `missing` |
 | 3회차 | 같은 대화에서 자기 검토: 제안을 다시 보고 그대로·고쳐서 `propose`, 또는 clarify | 조율 역할: 해석과 검증 결과만 보고 `propose` 또는 clarify |
 | 역할 사이 전달 | 한 대화 | 스키마를 통과한 JSON만. 대화 기록은 넘기지 않음 |
-| 프롬프트 버전 | `report-v3` + `review-v1` | `split-interpret-v1`, `split-verify-v1`, `split-coordinate-v1` |
+| 프롬프트 버전 | `report-v4` + `review-v2` (예비 1차는 `report-v3` + `review-v1`) | `split-interpret-v1`, `split-verify-v2`, `split-coordinate-v2` (예비 1차는 verify·coordinate `v1`) |
 
+- 예비 1차(2026-12-09, single 11/24·split 3/24) 뒤 프롬프트를 고쳤다. 고친 이유와 바꾼 문장은 다음과 같다.
+  - 두 구성 공통(`EVIDENCE_INSTRUCTION`, 단일 에이전트와 근거 검증 역할에 같은 글). 근거 상태(`PUBLIC_STATE`·`ARRIVED_UNCOMMITTED`)는 둘 다 인용할 수 있는 현재 근거라는 [계약](data-contracts.md)의 정의를 넣었다. 근거 ID는 조회된 근거에서만, 제한 ID는 조회된 restrictions에서만 가져온다는 것도 넣었다. 근거 안의 `related_evidence_ids`·`supersedes_evidence_id`·`restriction_id`는 연결 표시일 뿐이다. 계기: split 근거 검증이 `ARRIVED_UNCOMMITTED`를 미확정으로 보고 49건을 거부했다(예: D01-split-r1 E-fitup-W17). single이 연결 표시의 ID를 인용해 `UNGROUNDED_REFERENCE` 5건이 났다(제한 4건, 근거 1건).
+  - 조항 인용(단일은 `RULE_INSTRUCTIONS`, 근거 검증은 역할 지시). 발췌가 있으면 자기 검토 제안이든 검증의 지지든 적용 조항 ID를 적는다. 계기: V6 E-fitup-W17에서 single 자기 검토 2건(r2·r3)과 split 근거 검증 3건이 조항 없이 끝나 `MISSING_RULE_CITATION`이 났다.
+  - 자기 검토(`review-v2`): "함수 호출 하나만, 글 없이". 계기: 3회차에서만 `EXPECTED_ONE_ALLOWED_FUNCTION_CALL` 8건이 났다.
+  - 근거 검증(`split-verify-v2`): "제안은 결정적 사건 검사를 요청할 뿐". 이 문장은 단일 지시문에 원래 있었다.
+  - 조율(`split-coordinate-v2`): "`supported`를 따르고 `missing`은 메모". 계기: V2-split-r1 E-fitup-W17과 V6-split-r1 E-repair-W17에서 supported=true였는데도 clarify했다.
+  - 형식 오류가 나면 trace에 출력 항목의 종류와 함수 이름만 남긴다. 글은 남기지 않는다.
+  - 주의: 이 수정은 본 실험과 같은 8개 사례의 예비 결과를 보고 했다. 또 정답표 검토(관문 2) 전에 했다. 정답표는 모든 보고에 사건 제안을 기대한다. 그래서 clarify를 줄이는 문장은 채점상 통과율을 올리는 쪽으로만 작용한다. 사례 특유의 ID나 답은 넣지 않았고, 계약과 코드 검사에 이미 있는 규칙만 옮겼다.
 - 근거 검증 역할은 보고 원문을 받지 않고, 조율 역할은 원문과 조회 결과를 받지 않는다. 앞선 결과 예시(결과 DB)는 해석 역할에만 간다.
-- 정책의 보고당 호출 상한이 2인 `single`(기본값)은 지금까지와 같은 2호출 흐름이고 manifest도 같다. 상한이 3이면 3회차에 자기 검토를 한다. `split`은 정확히 3회를 쓰고, 재조회 루프는 없다.
+- 정책의 보고당 호출 상한이 2인 `single`(기본값)은 지금까지와 같은 2호출 흐름이고 manifest 모양도 같다. 다만 지시문은 `report-v4`부터 위 공통 문장이 더해져, 그 뒤 기본 경로 실행은 12-09 시연(`report-v3`)과 같은 조건이 아니다. 상한이 3이면 3회차에 자기 검토를 한다. `split`은 정확히 3회를 쓰고, 재조회 루프는 없다.
 - 두 구조 모두 [reports.py](../src/shipyard/reports.py)의 같은 함수로 모델 응답을 검사하고(`ask`), 조회를 실행하고(`lookup`), 최종 제안을 사건으로 바꾼다(`finalize`). 코드는 조회 대상과 최종 제안만 검사한다. B3의 첫 제안과 C의 검증 결과는 중간 산출물이라 검사하지 않고 다음 호출로 넘긴다.
 
 ## 공정성 조건

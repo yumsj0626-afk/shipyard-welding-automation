@@ -606,7 +606,7 @@ def test_single_self_review_is_a_third_call_that_may_correct_the_proposal(snapsh
     assert model.requests[2]["review"]["proposal"]["evidence_ids"] == []
     assert model.requests[2]["system"].endswith(reports.REVIEW_INSTRUCTION)
     assert [s.get("role") for s in result.trace if s["step"] == "MODEL"] == [None, None, "review"]
-    assert result.prompt_version == "report-v3+review-v1"
+    assert result.prompt_version == "report-v4+review-v2"
 
     withdrawn = interpret_report(report, snapshot, model_for(report, lookup(), propose(), CLARIFY), max_model_calls=3)
     assert withdrawn.status == "NEEDS_CLARIFICATION" and withdrawn.model_calls == 3

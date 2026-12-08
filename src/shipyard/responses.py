@@ -378,6 +378,8 @@ class ResponsesReportModel:
         allowed={tool["name"] for tool in payload["tools"]}
         if (len(calls)!=1 or any(item.get("type") not in {"function_call","reasoning"} for item in output)
             or calls[0].get("name") not in allowed or calls[0].get("status")!="completed"):
+            # Item types and function names only, so a rejected shape can be diagnosed without its text.
+            self.last_call_metadata["output_items"]=[item.get("name") or item.get("type") for item in output]
             self._fail("INVALID_MODEL_RESPONSE","EXPECTED_ONE_ALLOWED_FUNCTION_CALL")
         call=calls[0]
         raw=call["arguments"]

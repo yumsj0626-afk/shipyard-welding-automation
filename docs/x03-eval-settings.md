@@ -44,7 +44,7 @@
 | 호출당 토큰 상한 | 입력 12,000 / 출력 1,000 | `config/llm-policy.json` |
 | 시간 제한 | 요청 15초, 보고 45초, 실행 180초 | 같은 곳 |
 | 정책 파일 | ☐ X01 전용 템플릿 한 벌: `max_model_calls_per_report: 3`, 보고 예산 5,100 micro-USD 이상(3호출 × 1,700), 프로젝트 한도 $6.12 이상([7절](#7-예산)). 실행 예산 $0.05는 그대로. 지금 템플릿은 상한 2, 보고 $0.005라 그대로 쓸 수 없다 | `docs/x01-arms.md` 「유료 실행 전에 남은 결정」 |
-| 프롬프트 | B3 `report-v3` + `review-v1`, C `split-interpret-v1`·`split-verify-v1`·`split-coordinate-v1`. ☐ 팀 검토 후 이 버전으로 동결(고치면 버전을 올린다) | X01 `docs/x01-arms.md`, manifest `report_adapter` |
+| 프롬프트 | B3 `report-v4` + `review-v2`, C `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v2`(예비 1차 뒤 고침, [X01 설계](x01-arms.md#두-구조)). 예비 1차는 B3 `report-v3` + `review-v1`, C verify·coordinate `v1`. ☐ 팀 검토 후 이 버전으로 동결(고치면 버전을 올린다) | X01 `docs/x01-arms.md`, manifest `report_adapter` |
 | 선급 조항 | `references-local/kr-2026-part2-rules.jsonl` (SHA-256 `bed02c540b45c48e5dfea8ca1c68d4fbeee06f0163a33f1c0b26c38be24f887f`), 하이브리드 검색(`text-embedding-3-large`, rrf k=60 top 50). manifest `rule_knowledge.sha256`은 `25abcd1dee4894b07f8be1b560e378e5a0559556a22a2fcec252f3ecd150f249`이어야 한다 | 2026-12-09 시연 manifest |
 | 과거 결과 검색 | **끈다** (`--history`를 주지 않는다) | 아래 이유 |
 | 솔버 | CP-SAT, `dev-v1`, 5초, worker 1, seed 0 | `src/shipyard/contracts.py` `Policy` |
@@ -115,7 +115,7 @@
 2. ☐ **정답표 검토.** 8개 사례의 `oracle.json`·`truth.jsonl`을 팀이 검토하고 `review_status`를 고친다. 지금은 8개 모두 검토 전이다(D01–D04 `INDEPENDENT_AGENT_DRAFT_HUMAN_TEAM_REVIEW_PENDING`, V1·V2·V3·V6 `SAME_AGENT_DRAFT_HUMAN_REVIEW_PENDING`). 검토 결과 V6의 clarify가 허용 행동으로 바뀌면 그대로 반영한다.
 3. ☑ **X01 병합과 fake 검증.** 두 구성이 8개 사례 모두에서 fake 실행과 독립 채점을 통과한다(2026-12-09, `tests/test_x01_arms.py`, CLI `--report-mode fake --agent-arch split`).
 4. ☐ **프롬프트 동결.** 두 구성의 프롬프트를 같은 에이전트가 썼으므로 팀원이 한 번 읽고 버전을 고정한다.
-5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: `(미정)`. 실행 전에 아래가 빈 출력이어야 하고, 한 단계 안의 manifest `source_sha256`이 모두 같아야 한다(`compare_arms.py`가 확인한다). 예비실험 뒤 고친 것이 있으면 동결 커밋을 새로 적는다.
+5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: 예비실험 `b0a49ac`(X01 템플릿 `config/llm-policy.x01.json` 추가, 2026-12-09). 관문 2·4가 끝나지 않은 상태에서 사용자 결정으로 예비실험만 진행했다. 본 실험의 동결 커밋은 관문 2·4를 마친 뒤 다시 적는다. 실행 전에 아래가 빈 출력이어야 하고, 한 단계 안의 manifest `source_sha256`이 모두 같아야 한다(`compare_arms.py`가 확인한다). 예비실험 뒤 고친 것이 있으면 동결 커밋을 새로 적는다.
 
    ```sh
    git diff --stat <동결 커밋> -- src evaluation data simulation config pyproject.toml uv.lock

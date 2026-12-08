@@ -64,7 +64,7 @@ def report(snapshot):
 
 def request_for(report, snapshot):
     return {"system": "untrusted system override must not be sent",
-            "prompt_version": "report-v3", "report": report.report.model_dump(mode="json"),
+            "prompt_version": "report-v4", "report": report.report.model_dump(mode="json"),
             "state_version": snapshot.state_version, "now_tick": snapshot.now_tick,
             "known_ids": {"jobs": [j.job_id for j in snapshot.jobs],
                           "robots": [r.robot_id for r in snapshot.robots],
@@ -297,6 +297,9 @@ def test_only_one_completed_allowlisted_function_can_reach_adapter(snapshot, rep
     assert result.status == "INVALID_MODEL_RESPONSE"
     assert result.reason_codes == ["EXPECTED_ONE_ALLOWED_FUNCTION_CALL"]
     assert result.lookup_count == 0
+    # The rejected shape is kept as item names/types only, never the model's text.
+    provider = next(s for s in result.trace if s["step"] == "MODEL")["provider"]
+    assert provider["output_items"] == [item.get("name") or item["type"] for item in output]
 
 
 @pytest.mark.parametrize("excerpts,expected", [([], "READY"), ([{"id": "KR-1"}], "MISSING_RULE_CITATION")])

@@ -36,7 +36,7 @@ def make_run(tmp_path, *, evaluation=True):
                                                    'llm': {'project': 'SECRET-PROJECT'}, 'packages': ['x'], 'policy': {'name': 'SECRET-POLICY'},
                                                    'command': f'uv run python -m shipyard run --rule-topics {HOME_PATH}/config/rule-topics.json',
                                                    'argv': [f'{HOME_PATH}/src/shipyard/__main__.py'],
-                                                   'report_adapter': {'prompt_version': 'report-v3', 'max_model_calls': 2, 'max_lookups': 1},
+                                                   'report_adapter': {'prompt_version': 'report-v4', 'max_model_calls': 2, 'max_lookups': 1},
                                                    'history': {'store': 'h.sqlite3', 'recorded_outcomes': 1, 'recording_error': None,
                                                                'retrieval': {'eligible_outcomes': 3, 'stored_by_resolution': {'RESOLVED': 3},
                                                                              'chat_model': 'SECRET-MODEL'}}}))
