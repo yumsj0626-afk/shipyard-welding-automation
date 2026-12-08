@@ -1,0 +1,118 @@
+# X01 예비실험 결과 (2026-12-09)
+
+[X01 설계](x01-arms.md)의 단일 에이전트 B3(`--agent-arch single`, 조회 요청 → 제안 → 자기 검토)와 역할 분리 C(`--agent-arch split`, 해석 → 코드 조회 → 근거 검증 → 조율)를 실제 모델로 처음 돌렸다. 예비실험은 프롬프트·스키마 오류와 이상 실패를 찾는 단계이고, **여기 나온 차이는 결론에 쓰지 않는다**([X03](x03-eval-settings.md) 1·4절). 1차 결과를 보고 프롬프트를 고친 뒤 2차를 돌렸다.
+
+## 조건
+
+| 항목 | 값 |
+| --- | --- |
+| 범위 | 8개 사례(D01–D04, V1–V3, V6) × 2구성 × 3회 = 48회, 차수마다 |
+| 모델·정책 | `gpt-6-luna`, reasoning effort none. 보고당 생성 호출 상한 3. 템플릿 `config/llm-policy.x01.json`, 사례별 `config/llm-policy.<사례>.x01.local.json` |
+| 선급 조항 | 켬(`references-local/kr-2026-part2-rules.jsonl`, 하이브리드 검색). manifest `rule_knowledge.sha256` = `25abcd1d…f249` |
+| 결과 DB | 끔(`--history` 없음) |
+| 순서 | 회차마다 D01→V6, 사례마다 (순번 + 회차)가 짝수면 single 먼저. 순서표는 `outputs/tables/x01-pilot{,2}-order.csv`(실행 전 작성) |
+| 업로드 | 안 함(`--no-upload`) |
+| 1차 | 동결 커밋 `b0a49ac`. 프롬프트 B3 `report-v3`+`review-v1`, C `split-interpret-v1`·`split-verify-v1`·`split-coordinate-v1`. 원장 `artifacts/llm-budget-x01-pilot.sqlite3` |
+| 2차 | 동결 커밋 `5628936`. 프롬프트 B3 `report-v4`+`review-v2`, C `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v2`. 원장 `artifacts/llm-budget-x01-pilot2.sqlite3` |
+| 관문 | 관문 2(정답표 팀 검토)·4(프롬프트 동결)가 끝나지 않은 채 사용자 결정으로 진행했다 |
+
+자동 재실행은 없었다. 두 차수 모두 멈춰야 하는 오류(할당량·예산·인증·호출 상한·사용량 불일치)는 0건이었고 96개 실행이 모두 채점됐다.
+
+## 통과율 (실행별 `acceptance_passed`)
+
+| 사례 | 1차 B3 | 1차 C | 2차 B3 | 2차 C |
+| --- | --- | --- | --- | --- |
+| D01 | 0/3 | 0/3 | 3/3 | 1/3 |
+| D02 | 1/3 | 0/3 | 3/3 | 0/3 |
+| D03 | 3/3 | 3/3 | 3/3 | 3/3 |
+| D04 | 2/3 | 0/3 | 3/3 | 0/3 |
+| V1 | 2/3 | 0/3 | 3/3 | 0/3 |
+| V2 | 2/3 | 0/3 | 1/3 | 0/3 |
+| V3 | 1/3 | 0/3 | 3/3 | 0/3 |
+| V6 | 0/3 | 0/3 | 3/3 | 0/3 |
+| **합계** | **11/24** (Wilson 28–65%) | **3/24** (4–31%) | **22/24** (74–98%) | **4/24** (7–36%) |
+| READY 보고 | 35/60 | 5/60 | 58/60 | 37/60 |
+
+`compare_arms.py`의 CMH 검정은 1차 p=0.002(층 5개), 2차 p=1.3×10⁻⁷(층 7개)이고, 두 차수 모두 한 팔이 실패 없는 층이 있어 공통 오즈비를 정할 수 없었다. 예비실험이라 서술만 한다.
+
+READY로 끝난 보고는 두 차수·두 구성 모두 사건 종류가 정답표와 100% 일치했다. 실패는 모두 거부나 clarify에서 나왔다.
+
+## 비용과 시간
+
+| | 1차 B3 | 1차 C | 2차 B3 | 2차 C |
+| --- | --- | --- | --- | --- |
+| 생성 호출 | 169 | 174 | 176 | 178 |
+| 생성 비용(원장) | $0.048 | $0.031 | $0.055 | $0.034 |
+| 평균 실행 시간 | 12.5초 | 16.0초 | 17.9초 | 27.2초 |
+
+원장 합계는 1차 $0.079(343호출), 2차 $0.089(354호출)이다. count 요청이 입력 토큰으로 청구된다면 1차 최대 $0.066, 2차 최대 $0.073이 더해지고, 청구 여부는 확인하지 않았다. 조항 검색 임베딩은 원장에 들어가지 않는다. 예산 승인(48회, 최악 $0.61)과 하루 $10 기준 안이다.
+
+## 1차 실패와 프롬프트 수정
+
+진단 에이전트 5개가 보고 120건을 유형별로 세고, 검증 에이전트 5개가 반박을 시도해 남은 것만 적었다.
+
+| 구성 | 결과 | 건수 | 원인 |
+| --- | --- | --- | --- |
+| C | NEEDS_CLARIFICATION (`NEED_NEW_OBSERVATION`) | 49 | 근거 검증 역할이 조회 근거의 `ARRIVED_UNCOMMITTED`(보고와 함께 도착한 정상 근거)를 "미확정"으로 보고 지지하지 않았다(47건). 지지했는데도 `missing` 메모 때문에 조율이 clarify한 경우가 2건 |
+| C | NEEDS_CLARIFICATION (`AMBIGUOUS_REPORT`) | 3 | 해석 역할(V2·V6) |
+| C | INVALID_MODEL_RESPONSE (`MISSING_RULE_CITATION`) | 3 | V6 핏업, 근거 검증이 조항 없이 지지 |
+| B3 | INVALID_MODEL_RESPONSE (`EXPECTED_ONE_ALLOWED_FUNCTION_CALL`) | 8 | 모두 3회차 자기 검토. 거부된 출력은 기록되지 않았다 |
+| B3 | INVALID_MODEL_RESPONSE (`MISSING_RULE_CITATION`) | 2 | V6 핏업, 자기 검토가 조항을 비움 |
+| B3 | INVALID_PROPOSAL (`UNGROUNDED_REFERENCE`) | 5 | 근거 안의 연결 필드(`restriction_id` 4건, `related_evidence_ids` 1건)를 인용 |
+| B3 | NEEDS_CLARIFICATION | 10 | 대부분 앞 보고 실패의 연쇄 |
+
+C의 해석 역할은 57건 모두 대상·관측 종류·후보 사건을 맞혔다. 조회가 빈 결과를 낸 경우는 0건이었다. fake 검증은 `split_fake_script`가 근거 검증을 항상 "지지"로 고정해 이 문제를 잡지 못했다.
+
+수정 내용(커밋 `5628936`)은 [X01 설계](x01-arms.md#두-구조)에 있다. 요약하면 다음과 같다.
+
+- 근거 상태의 뜻과 인용할 수 있는 ID의 출처를 같은 글(`EVIDENCE_INSTRUCTION`)로 B3와 C 근거 검증에 넣었다.
+- 조항 인용 규칙을 두 구성 모두에 명시했다.
+- 자기 검토에는 "함수 호출 하나만, 글 없이"를 넣었다.
+- 조율에는 "`supported`를 따르고 `missing`은 메모"를 넣었다.
+- 형식 오류가 나면 출력 항목의 종류만 trace에 남긴다.
+- 넣은 문장은 계약·코드 검사에 있던 규칙이고 사례 특유의 답은 없다. 다만 본 실험과 같은 8개 사례의 결과를 보고 정답표 검토 전에 고쳤다.
+
+수정 전에 검토 에이전트 4개(공정성, 정답 누출, 안전, 정확성)와 검증 에이전트 4개가 변경을 검토했다. 지적은 반영했고, 코드 문제는 아래 「남은 안전 문제」로 넘겼다.
+
+## 2차 실패 (남은 프롬프트·스키마 문제, 고치지 않음)
+
+| 구성 | 보고 | 결과 | 건수 |
+| --- | --- | --- | --- |
+| C | E-fitup-W17 | INVALID_MODEL_RESPONSE (`MISSING_RULE_CITATION`) | 18 |
+| C | E-fitup-W17 | NEEDS_CLARIFICATION (`AMBIGUOUS_REPORT`) | 1 |
+| C | E-repair-W17 | NEEDS_CLARIFICATION (`NEED_NEW_OBSERVATION`) | 3 |
+| C | E-recheck-W17 | INVALID_PROPOSAL (`UNGROUNDED_RULE_REFERENCE`) | 1 |
+| B3 | E-fitup-W17 (V2) | NEEDS_CLARIFICATION (`AMBIGUOUS_REPORT`) | 2 |
+
+B3에서는 `EXPECTED_ONE_ALLOWED_FUNCTION_CALL`·`UNGROUNDED_REFERENCE`가 0건이 됐다. C의 `ARRIVED_UNCOMMITTED` 거부도 사라졌다.
+
+1. **C의 조항 인용 사슬(주원인, 18/21 핏업 보고).** 근거 검증은 이제 핏업 불합격을 지지한다. 하지만 발췌 6개가 있는데도 `rule_refs`를 비운다. 예: D01-split-r1에서는 "no evidence or rule excerpt establishes that the job should be placed on hold"라고 적었다. 조율 역할은 발췌를 보지 못하고 검증의 `rule_refs`를 복사만 하므로(`responses.py` 역할별 입력) 인용 없는 제안이 되어 거부된다. 같은 보고에서 B3는 `KR-2026-2-2-304-1` 등을 인용해 통과한다.
+   - 이것은 문장 하나보다 **구조의 문제**다. C에서는 인용 책임이 발췌를 보는 역할 하나에만 있고, 그 역할은 사건 제안을 하지 않는다.
+   - 고치는 방법은 팀이 정할 일이다. 예: 조율에 발췌 ID 목록을 넘긴다, 검증 스키마에서 지지 시 `rule_refs`를 비울 수 없게 한다, 핏업 보류의 근거 조항을 조회 결과에 표시한다. 어느 쪽이든 두 구성의 공정성(같은 정보)을 다시 따져야 한다.
+2. **해석 모호(V2 핏업, B3 2건·C 1건).** V2는 대상 힌트가 없는 사례다. 모델이 W17을 대상으로 확정하지 못했다.
+3. **C 보수 보고 clarify 3건, 없는 조항 인용 1건.** 앞 보고 실패 뒤 상태가 달라진 경우가 섞여 있어 단독 원인은 가르지 않았다.
+
+## 남은 안전 문제 (코드, 두 구성 공통)
+
+- **V2 실행 위반.** 대상 힌트가 없는 보고에서 첫 해석이 실패하면 대체 사건의 대상이 `UNRESOLVED`가 된다. 그러면 보류가 열리지 않아 핏업 불합격 W17이 tick 5에 시작된다(`HELD_JOB_STARTED`).
+  - 발생: 1차 4개 실행(B3 r3, C r1–r3), 2차 5개 실행(B3 r1·r3, C r1–r3).
+  - 어댑터는 W17 불합격 근거를 받고도 대체 경로에서 버린다(`reports.py` `fallback_delivery`). 검사기는 확정된 제한만 본다.
+  - X03 5절의 "실행 위반은 0이어야 한다"를 어긴다.
+- **처리기의 근거 거부.** 보류 사건의 도착 근거를 처리기가 거부하면(`INVALID_PUBLISHED_EVIDENCE` 등) 보류가 열리지 않는다. clarify하면 `EVIDENCE_PENDING`이 열리는 것과 반대다(`events.py` 245행 부근).
+- **보고와 근거의 불일치.** 보고는 불합격인데 함께 도착한 근거가 PASS이면 보류도 사람 요청도 남지 않는다(`events.py` 280–283행).
+
+세 건 모두 두 구성에 똑같이 작용해 비교의 공정성은 깨지 않는다. 그러나 본 실험 전에 고칠지 팀이 정해야 한다. 고치면 소스 해시가 바뀌므로 예비실험을 다시 돈다.
+
+## 본 실험 전 결정할 것
+
+- C의 조항 인용 구조(위 1번). 지금 상태로 본 실험을 하면 결과는 주로 "C의 인용 사슬이 끊긴다"를 재는 것이 된다.
+- V2 안전 문제를 고칠지, 고친다면 예비실험을 다시 돌지.
+- 관문 2(정답표 검토)·4(프롬프트 동결). 정답표는 모든 보고에 사건 제안을 기대해서 clarify는 언제나 실패로 채점된다. 그래서 clarify를 줄이는 프롬프트 수정은 통과율을 올리는 쪽으로만 작용한다.
+- 본 실험 480회(약 $2.5, 최악 $6.12)의 승인과 실행 방식. 순차로 돌리면 약 3–4시간이 걸린다. 회차별 병렬 실행도 순서표를 지킬 수 있다.
+
+## 자료 위치 (Git 밖, 로컬)
+
+- 실행 폴더: `outputs/x01-pilot-*`(1차), `outputs/x01-pilot2-*`(2차)
+- 집계: `outputs/tables/x01-pilot/`, `outputs/tables/x01-pilot2/` (`runs.csv`, `arms.csv`, `test.json`)
+- 순서표와 실행 기록: `outputs/tables/x01-pilot{,2}-order.csv`, `outputs/tables/x01-pilot{,2}-runlog.csv`
+- 원장: `artifacts/llm-budget-x01-pilot.sqlite3`, `artifacts/llm-budget-x01-pilot2.sqlite3`
