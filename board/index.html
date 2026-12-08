@@ -153,7 +153,9 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
 // 처음 한 번 채우는 값. 방법은 board/README.md에 있어요.
 const CONFIG = {
   clientId: '28748301058-mmhnud40ejlcdpufad9f5vidk8og8oba.apps.googleusercontent.com',   // Google Cloud의 '웹 애플리케이션' OAuth 클라이언트 ID (…apps.googleusercontent.com)
-  folderId: '1FopOUEwjvXHZrlupf2i8W1M06m8q6a1K',   // 팀이 함께 쓰는 드라이브 폴더 ID (폴더 주소 맨 끝 부분)
+  folderId: '1FopOUEwjvXHZrlupf2i8W1M06m8q6a1K',
+  apiKey: '',     // 공개 보기용 API 키. 비워 두면 로그인한 사람만 볼 수 있어요
+   // 팀이 함께 쓰는 드라이브 폴더 ID (폴더 주소 맨 끝 부분)
 };
 const REPO = 'https://github.com/yumsj0626-afk/shipyard-welding-automation';
 // shortcut: 드라이브 전체 권한. 다른 사람이 Python으로 올린 파일까지 읽으려면 필요해요. 공개 앱으로 바꿀 때 범위를 다시 검토해요.
@@ -212,10 +214,15 @@ const chev = () => h('span',{class:'chev','aria-hidden':'true'});
 const cmp = (a,b) => (typeof a==='number'&&typeof b==='number') ? a-b : String(a??'￿').localeCompare(String(b??'￿'),'ko',{numeric:true});
 
 /* ── 드라이브 ── */
+// 로그인하지 않았으면 API 키로 읽기만 한다 (폴더가 ‘링크가 있는 모든 사용자’로 공유돼 있어야 함)
 async function drive(url, opts={}){
-  const res = await fetch(url,{...opts,headers:{Authorization:'Bearer '+S.token,...(opts.headers||{})}});
-  if (res.status===401) { S.token=null; S.phase='signin'; S.err='로그인이 만료됐어요. 다시 로그인해 주세요.'; render(); throw new Error('auth'); }
-  if (res.status===403||res.status===404) throw new Error('드라이브 폴더에 접근하지 못했어요. 이 계정이 폴더를 공유받았는지, 편집 권한이 있는지 확인해 주세요.');
+  const anon = !S.token;
+  if (anon) url += (url.includes('?')?'&':'?')+'key='+encodeURIComponent(CONFIG.apiKey);
+  const res = await fetch(url,{...opts,headers:{...(anon?{}:{Authorization:'Bearer '+S.token}),...(opts.headers||{})}});
+  if (res.status===401&&!anon) { S.token=null; S.err='로그인이 만료됐어요. 다시 로그인해 주세요.'; startAnon(); throw new Error('auth'); }
+  if (res.status===403||res.status===404||res.status===401) throw new Error(anon
+    ? '공개 보기를 불러오지 못했어요. 드라이브 폴더가 ‘링크가 있는 모든 사용자’로 공유돼 있는지, API 키 설정이 맞는지 확인해 주세요.'
+    : '드라이브 폴더에 접근하지 못했어요. 이 계정이 폴더를 공유받았는지, 편집 권한이 있는지 확인해 주세요.');
   if (!res.ok) throw new Error(`드라이브 요청이 실패했어요 (${res.status}). 잠시 뒤 다시 시도해 주세요.`);
   return res;
 }
@@ -228,7 +235,7 @@ async function sync(){
   S.busy = true;
   try {
     const [b] = await list(inFolder(CONFIG.folderId,"name='board.json'"));
-    if (!b) { S.phase='init'; return; }
+    if (!b) { S.phase = S.token ? 'init' : 'signin'; return; }
     if (b.version!==S.boardVersion) { S.board=await content(b.id); S.boardId=b.id; S.boardVersion=b.version; }
     const [rf] = await list(inFolder(CONFIG.folderId,"name='runs' and mimeType='application/vnd.google-apps.folder'"));
     const files = rf ? await list(inFolder(rf.id,"mimeType='application/json'")) : [];
@@ -278,7 +285,12 @@ function signIn(){
 }
 function signOut(){
   try { google.accounts.oauth2.revoke(S.token, ()=>{}); } catch {}
-  Object.assign(S,{token:null, phase:'signin', board:{collections:{}}, runs:{}, boardId:null, boardVersion:null}); render();
+  S.token = null; startAnon();
+}
+// 로그인 없이 보기: API 키가 있으면 읽기 전용으로 불러오고, 없거나 실패하면 로그인 화면
+function startAnon(){
+  Object.assign(S,{board:{collections:{}}, runs:{}, boardId:null, boardVersion:null, phase:CONFIG.apiKey?'loading':'signin'}); render();
+  if (CONFIG.apiKey) sync().catch(e=>{ S.phase='signin'; fail(e); });
 }
 
 /* ── 데이터 조회 ── */
@@ -350,11 +362,11 @@ function table(kind, rs, o={}){
       if (open) out.push(h('tr',{class:'detail'},h('td',{colspan:cs.length},
         h('dl',null, rest.filter(f=>r[f.key]!=null&&r[f.key]!=='').map(f=>[h('dt',null,f.label),h('dd',null,val(f,r))])),
         r._auto ? h('p',{class:'note'},'Python으로 올린 실행 결과라 여기서는 고칠 수 없어요. 드라이브의 runs 폴더에서 파일을 지우면 사라져요.')
-          : h('button',{class:'btn sm',type:'button',onclick:()=>openForm(kind,r)},'수정'))));
+          : S.token&&h('button',{class:'btn sm',type:'button',onclick:()=>openForm(kind,r)},'수정'))));
       return out;
     }))));
 }
-const empty = kind => h('div',{class:'card state'},`아직 ${josa(KINDS[kind].name,'이','가')} 없어요. ‘+ 추가’를 눌러 등록해 보세요.`);
+const empty = kind => h('div',{class:'card state'},`아직 ${josa(KINDS[kind].name,'이','가')} 없어요.${S.token?' ‘+ 추가’를 눌러 등록해 보세요.':''}`);
 // 접히는 섹션. 설명은 ? 버튼을 눌러야 보인다
 function panel(key, title, help, o, body){
   const open = S.open[key] ?? (o.open!==false), helpOn = S.help.has(key);
@@ -371,7 +383,7 @@ function section(key, title, help, kind, o={}){
   const all = rows(kind,o.filter), done = o.done ? all.filter(o.done) : [], showDone = !!S.showDone[key];
   const rs = showDone ? all : all.filter(r=>!done.includes(r));
   return panel(key, title, help, {open:o.open==='auto' ? all.length>0 : o.open, count:all.length, extra:o.extra,
-      add:h('button',{class:'btn sm',type:'button','aria-label':KINDS[kind].name+' 추가',onclick:()=>openForm(kind,null,o.defaults)},'+ 추가')},
+      add:S.token&&h('button',{class:'btn sm',type:'button','aria-label':KINDS[kind].name+' 추가',onclick:()=>openForm(kind,null,o.defaults)},'+ 추가')},
     () => !all.length ? empty(kind) : [
       rs.length ? (o.body ? o.body(rs) : table(kind,rs,o)) : h('p',{class:'note'},'남은 항목이 없어요.'),
       done.length ? h('button',{class:'btn sm fold',type:'button','aria-expanded':String(showDone),onclick:()=>{ S.showDone[key]=!showDone; render(); }},`${o.doneLabel||'완료'} ${done.length}건 ${showDone?'숨기기':'보기'}`) : null]);
@@ -395,7 +407,7 @@ function pipeline(rs){
       h('div',null,h('div',{class:'stage-n'},`${i+1}단계`),h('div',{class:'stage-t'},name)),
       h('div',{class:'steps'}, steps.length ? steps.map(r=>h('div',null,
         h('div',{class:'step-h'}, chip(r.mtype,'mod'), h('strong',{class:'mono'},r.module||'–'), r.file&&h('span',null,fileLinks(r.file)),
-          h('button',{class:'btn sm',type:'button','aria-label':(r.module||'단계')+' 수정',onclick:()=>openForm('stages',r)},'수정')),
+          S.token&&h('button',{class:'btn sm',type:'button','aria-label':(r.module||'단계')+' 수정',onclick:()=>openForm('stages',r)},'수정')),
         h('div',{class:'io'},
           h('div',null,h('b',null,'받는 것'),r.input||'–',r.from&&h('div',{class:'via'},'← '+r.from)),
           h('div',null,h('b',null,'내보내는 것'),r.output||'–',r.to&&h('div',{class:'via'},'→ '+r.to))))) : h('p',{class:'note'},'이 단계에 연결한 모듈이 없어요.')));
@@ -485,7 +497,8 @@ function render(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(()=>{
   $('#nav').replaceChildren(...VIEWS.map(([k,l])=>h('a',{href:'#'+k,'aria-current':k===S.view?'page':null},l)));
   $('#acct').replaceChildren(...[
     S.synced&&h('span',null,'동기화 '+S.synced.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})),
-    S.token&&h('button',{class:'btn sm',type:'button',onclick:signOut},'로그아웃'),
+    S.token ? h('button',{class:'btn sm',type:'button',onclick:signOut},'로그아웃')
+      : ready&&h('button',{class:'btn sm',type:'button',onclick:signIn},'로그인해서 편집'),
     h('a',{href:REPO,target:'_blank',rel:'noopener'},'GitHub')].filter(Boolean));
   $('#main').replaceChildren(...[S.err&&h('div',{class:'banner',role:'alert'},S.err), gate() || RENDER[S.view]()].flat(3).filter(Boolean));
 }); }
@@ -528,8 +541,8 @@ function openForm(kind, row, defaults){
 }
 
 /* ── 시작 ── */
-if (!CONFIG.clientId || !CONFIG.folderId) S.phase = 'setup';
 addEventListener('hashchange', route);
+if (!CONFIG.clientId || !CONFIG.folderId) S.phase = 'setup'; else if (location.protocol!=='file:') startAnon();
 // 다른 사람의 수정과 새로 올라온 실행 결과를 30초마다 가져온다
 setInterval(()=>{ if (S.phase==='ready' && !document.hidden) sync().catch(fail); }, POLL_MS);
 document.addEventListener('visibilitychange', ()=>{ if (S.phase==='ready' && !document.hidden) sync().catch(fail); });
