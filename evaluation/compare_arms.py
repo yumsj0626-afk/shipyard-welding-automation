@@ -6,6 +6,16 @@ Each run folder needs manifest.json, trace.jsonl and evaluation.json (written by
 Writes DIR/runs.csv (one row per run) and DIR/arms.csv (per arm and case, plus case ALL)
 with the acceptance pass rate and its Wilson 95% interval. Pooling cases under ALL is
 descriptive: runs of different cases are not identically distributed.
+
+An arm is (architecture, calls per report, prompt version): runs under a changed prompt
+form a separate arm and are never pooled with earlier ones. Pilot and main runs share
+all three, so pass only one phase's run folders.
+
+With exactly two arms, DIR/test.json holds the Cochran-Mantel-Haenszel test stratified by
+case (no continuity correction) and the Mantel-Haenszel common odds ratio with the
+Robins-Breslow-Greenland 95% interval. Only cases run under both arms with at least one
+pass and one fail between them enter the test; the odds ratio is undefined (None) when one
+arm never fails and the other never passes.
 """
 import argparse
 import csv
@@ -15,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 Z95 = 1.959963984540054
+ARM = ("arm", "max_model_calls", "prompt_version")
 SUMMED = ("report_count", "ready_reports", "model_calls", "human_requests", "executed_violations",
           "proposed_violations", "input_tokens", "output_tokens", "settled_micro_usd", "committed_micro_usd")
 
@@ -27,6 +38,43 @@ def wilson(passed: int, runs: int, z: float = Z95) -> tuple[float | None, float 
     center = (p + z * z / (2 * runs)) / denominator
     half = z * math.sqrt(p * (1 - p) / runs + z * z / (4 * runs * runs)) / denominator
     return max(0.0, center - half), min(1.0, center + half)
+
+
+def cmh(tables: list[tuple[int, int, int, int]], z: float = Z95) -> dict:
+    """tables: per stratum (arm A pass, A fail, arm B pass, B fail). Odds ratio is A over B."""
+    # Cases where every run passed (or every run failed) carry no information.
+    tables = [(a, b, c, d) for a, b, c, d in tables if a + c and b + d]
+    diff = variance = 0.0
+    r_sum = s_sum = pr = ps_qr = qs = 0.0
+    for a, b, c, d in tables:
+        n = a + b + c + d
+        diff += a - (a + b) * (a + c) / n
+        variance += (a + b) * (c + d) * (a + c) * (b + d) / (n * n * (n - 1))
+        r, s, p, q = a * d / n, b * c / n, (a + d) / n, (b + c) / n
+        r_sum += r; s_sum += s; pr += p * r; ps_qr += p * s + q * r; qs += q * s
+    statistic = diff * diff / variance if variance else None
+    result = {"strata": len(tables), "statistic": statistic,
+              "p_value": math.erfc(math.sqrt(statistic / 2)) if statistic is not None else None,
+              "odds_ratio": r_sum / s_sum if s_sum else None, "odds_ratio_low": None, "odds_ratio_high": None}
+    if r_sum and s_sum:
+        se = math.sqrt(pr / (2 * r_sum ** 2) + ps_qr / (2 * r_sum * s_sum) + qs / (2 * s_sum ** 2))
+        result["odds_ratio_low"] = result["odds_ratio"] * math.exp(-z * se)
+        result["odds_ratio_high"] = result["odds_ratio"] * math.exp(z * se)
+    return result
+
+
+def compare_two_arms(runs: list[dict]) -> dict | None:
+    keys = sorted({tuple(r[k] for k in ARM) for r in runs})
+    if len(keys) != 2:
+        return None
+    counts = {}
+    for run in runs:
+        row = counts.setdefault(run["case_id"], {key: [0, 0] for key in keys})
+        row[tuple(run[k] for k in ARM)][0 if run["acceptance_passed"] else 1] += 1
+    shared = sorted(case for case, row in counts.items() if all(sum(row[key]) for key in keys))
+    test = cmh([(*counts[case][keys[0]], *counts[case][keys[1]]) for case in shared])
+    return {"arm_a": "/".join(map(str, keys[0])), "arm_b": "/".join(map(str, keys[1])),
+            "cases": shared, "odds_ratio_is": "arm_a over arm_b", **test}
 
 
 def read_run(run_dir: Path) -> dict:
@@ -42,9 +90,10 @@ def read_run(run_dir: Path) -> dict:
     return {
         # A manifest without an architecture is the single agent without self-review.
         "arm": adapter.get("architecture", "single"), "max_model_calls": adapter.get("max_model_calls", 0),
+        "prompt_version": adapter.get("prompt_version", ""),
         "case_id": manifest["case_id"], "run_dir": run_dir.name, "started_at": manifest["started_at"],
         "report_mode": manifest.get("report_mode"), "history": bool(manifest.get("history")),
-        "prompt_version": adapter.get("prompt_version"), "source_sha256": manifest.get("source_sha256"),
+        "source_sha256": manifest.get("source_sha256"),
         "rules_sha256": (manifest.get("rule_knowledge") or {}).get("sha256"),
         "acceptance_passed": bool(evaluation["acceptance_passed"]),
         "report_count": len(reports), "ready_reports": sum(r["status"] == "READY" for r in reports),
@@ -65,24 +114,24 @@ SHARED = ("report_mode", "history", "source_sha256", "rules_sha256")
 
 def tabulate(run_dirs: list[Path]) -> tuple[list[dict], list[dict]]:
     runs = sorted((read_run(Path(d)) for d in run_dirs),
-                  key=lambda r: (r["arm"], r["max_model_calls"], r["case_id"], r["started_at"]))
-    # Fake trials, history-on runs, other code or rules, or an earlier prompt must not join an arm silently.
+                  key=lambda r: (*(r[k] for k in ARM), r["case_id"], r["started_at"]))
+    # Fake trials, history-on runs, or other code or rules must not join an arm silently;
+    # a changed prompt already makes a separate arm (ARM).
     for name in SHARED:
         if len({r[name] for r in runs}) > 1:
             raise ValueError(f"runs differ in {name}: " + ", ".join(sorted({f'{r[name]}' for r in runs})))
-    if len({(r['arm'], r['max_model_calls'], r['prompt_version']) for r in runs}) != len({(r['arm'], r['max_model_calls']) for r in runs}):
-        raise ValueError("runs of one arm differ in prompt_version")
     groups: dict[tuple, list[dict]] = {}
     for run in runs:
-        same_case = groups.setdefault((run["arm"], run["max_model_calls"], run["case_id"]), [])
+        arm = tuple(run[k] for k in ARM)
+        same_case = groups.setdefault((*arm, run["case_id"]), [])
         same_case.append(run)
         run["repetition"] = len(same_case)
-        groups.setdefault((run["arm"], run["max_model_calls"], "ALL"), []).append(run)
+        groups.setdefault((*arm, "ALL"), []).append(run)
     arms = []
-    for (arm, calls, case), members in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1], item[0][2] == "ALL", item[0][2])):
+    for (*arm, case), members in sorted(groups.items(), key=lambda item: (*item[0][:-1], item[0][-1] == "ALL", item[0][-1])):
         passed = sum(r["acceptance_passed"] for r in members)
         low, high = wilson(passed, len(members))
-        arms.append({"arm": arm, "max_model_calls": calls, "case_id": case, "runs": len(members), "passed": passed,
+        arms.append({**dict(zip(ARM, arm)), "case_id": case, "runs": len(members), "passed": passed,
                      "pass_rate": passed / len(members), "wilson_low": low, "wilson_high": high,
                      **{name: sum(r[name] for r in members) for name in SUMMED},
                      "mean_seconds": round(sum(r["seconds"] for r in members) / len(members), 3)})
@@ -107,11 +156,14 @@ def main(argv=None) -> int:
         print(json.dumps({"error": str(error)}, ensure_ascii=False))
         return 2
     args.output.mkdir(parents=True, exist_ok=True)
-    first = ["arm", "max_model_calls", "case_id", "repetition"]
+    first = [*ARM, "case_id", "repetition"]
     write_csv(args.output / "runs.csv", [{**{k: r[k] for k in first}, **r} for r in runs])
     write_csv(args.output / "arms.csv", arms)
+    test = compare_two_arms(runs)
+    if test is not None:
+        (args.output / "test.json").write_text(json.dumps(test, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"runs": len(runs), "runs_csv": str(args.output / "runs.csv"),
-                      "arms_csv": str(args.output / "arms.csv")}, ensure_ascii=False))
+                      "arms_csv": str(args.output / "arms.csv"), "test": test}, ensure_ascii=False))
     return 0
 
 
