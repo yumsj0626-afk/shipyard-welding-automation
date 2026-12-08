@@ -14,6 +14,7 @@ uv run --locked --extra drive python -m shipyard experiment --case D01 --output 
 - 결과는 `config/drive.json`의 팀 드라이브 폴더(`runs/`)로 올라가 [팀 보드](https://yumsj0626-afk.github.io/shipyard-welding-automation/)에 나타나요.
 - 출력 JSON의 `upload`에 `skipped`가 있으면 올라가지 않은 거예요. 실행·채점 결과는 로컬에 그대로 있으니, 이유를 사용자에게 알려 주세요. 로그인 정보가 없거나 만료된 경우에는 사용자가 `upload-drive`를 한 번 직접 실행해 로그인해야 해요.
 - 시험 삼아 돌리는 실행은 `--no-upload`를 붙여요.
+- 선급 조항·앞선 결과 검색(RAG)을 켜려면 같은 명령에 `--rules references-local/kr-2026-part2-rules.jsonl --history artifacts/report-history.sqlite3`를 붙여요. 추출본은 Git에 없으니 팀 드라이브에서 받아 `references-local/`에 둬요([docs/report-rag.md](docs/report-rag.md)).
 - 종료 코드: 실행 실패 1, 채점 기준 미충족 1, 입력·실행 오류 2, 그 밖에는 0이에요.
 
 ## 지켜야 할 경계

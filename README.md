@@ -47,7 +47,7 @@ Python 3.13과 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 
 
 ```sh
 uv sync --locked                 # 설치
-uv run --locked pytest -q        # 테스트 295개
+uv run --locked pytest -q        # 테스트 324개
 
 # D01 실행 → 요약 보기 → 채점
 uv run --locked python -m shipyard run --case D01 --output outputs/D01
@@ -72,7 +72,7 @@ uv run --locked python evaluation/score.py --run-dir outputs/D01 --oracle evalua
 
 `fake`는 문장 경로가 끝까지 이어지는지 확인하는 용도다. 언어 이해 성능을 보여 주지 않는다.
 
-`responses`는 2026-11-20에 D01 한 번만 실행했다. **추가 유료 실행은 승인되지 않았고 자동으로 다시 실행하지 않는다.** 공용 설정은 `approved_for_paid_calls=false`이며, API 키는 저장소나 채팅에 붙이지 않고 환경 변수 `OPENAI_API_KEY`로만 준다. 아래 명령은 모델을 호출하지 않고 설정만 확인한다. 준비 절차와 비용 기록은 [검증 기록](docs/next-steps.md)에 있다.
+`responses`는 2026-11-20에 D01을 한 번 실행했고, 2026-11-23·24에 [RAG](#선급-규칙과-앞선-결과-검색rag)를 붙여 D04를 실행했다. **유료 실행은 승인한 사례·횟수·예산 안에서만 하고 자동으로 다시 실행하지 않는다.** 공용 설정은 `approved_for_paid_calls=false`이며, API 키는 저장소나 채팅에 붙이지 않고 환경 변수나 저장소 루트의 `.env`(Git 제외)로만 준다. 아래 명령은 모델을 호출하지 않고 설정만 확인한다. 준비 절차와 비용 기록은 [검증 기록](docs/next-steps.md)에 있다.
 
 ```sh
 uv sync --locked --extra llm
@@ -89,6 +89,32 @@ uv run --locked --extra llm python -m shipyard llm-preflight
 | D04 근거 부족 | 수리 보고만 오고 재확인이 없음 | 보류를 유지하고 사람에게 재확인을 요청한다 |
 
 네 사례 모두 `structured`·`fake` 모드에서 위와 같이 처리되는 것을 확인했다. 시간·납기·능력 값은 실측이 아닌 [개발 가정](data/README.md)이다.
+
+## 선급 규칙과 앞선 결과 검색(RAG)
+
+문장 보고를 해석할 때 두 가지 자료를 찾아 LLM에게 함께 준다. LLM의 역할은 그대로다. 보고가 어떤 관측인지 분류하고 사건을 제안할 뿐이며, 인용한 조항이 실제 조회 결과에 있는지는 코드가 검사한다.
+
+| 자료 | 내용 | 저장 위치 |
+| --- | --- | --- |
+| 선급 규칙 | 한국선급 2026년판 제2편을 조항 단위 991조각으로 나눈 추출본. 키워드와 임베딩 순위를 합쳐 찾는다 | `references-local/kr-2026-part2-rules.jsonl` (Git 제외) |
+| 앞선 실행 결과 | 실행이 끝날 때마다 보고별 판정·인용 조항·보류 기간·완료 여부를 쌓는다. 다음 실행이 비슷한 보고를 참고한다 | `artifacts/report-history.sqlite3` (Git 제외, 컴퓨터마다 따로) |
+
+**준비.** 추출본은 저장소에 없다. 팀 드라이브에서 `kr-2026-part2-rules.jsonl`을 받아 `references-local/`에 둔다. 원본 PDF가 있으면 [추출 명령](docs/welding-rule-retrieval.md#추출)으로 직접 만들 수도 있다.
+
+```sh
+# 무료: 미리 써 둔 응답으로 조항 조회와 결과 기록만 확인 (키워드 검색)
+uv run --locked python -m shipyard run --case D02 --report-mode fake --rules references-local/kr-2026-part2-rules.jsonl --history artifacts/report-history.sqlite3 --output outputs/D02-fake
+
+# 유료: 사례별 승인 정책을 만든 뒤 실행 → 채점
+uv run --locked python -m shipyard prepare-case-policy --case D02 --approve
+uv run --locked --extra llm python -m shipyard run-live --case D02 --allow-paid --output outputs/D02-live
+```
+
+- `prepare-case-policy`는 API를 호출하지 않는다. 사례 입력·추출본·주제 설정(`config/rule-topics.json`)의 해시를 `config/llm-policy.D02.local.json`에 고정한다.
+- `run-live`는 기본 추출본과 결과 DB를 쓰고, 정답 파일이 있으면 채점까지 한다. 보드에는 올리지 않는다.
+- 보드에 올리려면 `experiment`에 같은 옵션을 붙인다: `--report-mode responses --llm-policy config/llm-policy.D02.local.json --allow-paid --rules <추출본> --history <결과 DB>`.
+- 같은 사례의 앞선 결과는 정답 누출을 막기 위해 기본으로 검색에서 뺀다.
+- Windows 명령과 나머지 옵션은 [리포트 처리 사용법](docs/report-rag.md), 검색 방식과 한계는 [규칙 검색 안내](docs/welding-rule-retrieval.md)에 있다.
 
 ## 결과 파일
 
@@ -112,7 +138,7 @@ uv run --locked --extra llm python -m shipyard llm-preflight
 | 일정 계산 | OR-Tools CP-SAT 9.15.6755 | 보류를 반영한 재계획 |
 | 저장 | 표준 sqlite3 | 실행별 상태와 이력 |
 | 시뮬레이션·CLI | 표준 heapq, argparse | 가상 시간 진행, 명령행 실행 |
-| 테스트 | pytest 9.2.0 | 295개 |
+| 테스트 | pytest 9.2.0 | 324개 |
 | LLM(선택) | openai 3.46.0, 모델 `gpt-6-luna` | 보고 문장 해석과 사건 제안 |
 
 선택 이유는 [기술 결정](docs/decisions.md)에 있다.
@@ -131,8 +157,9 @@ uv run --locked --extra llm python -m shipyard llm-preflight
 
 ## 현재 상태와 한계
 
-- 정형 사건과 문장 보고를 처리하는 전체 흐름을 구현했고, 테스트 295개가 통과한다.
-- 실제 LLM으로는 D01 한 번만 실행했다. 보고 3건을 사람 개입 없이 처리했고 독립 채점을 통과했다([실행 증거](tests/evidence/2026-11-20-live-D01.json)).
+- 정형 사건과 문장 보고를 처리하는 전체 흐름을 구현했고, 테스트 324개가 통과한다(선급 추출본이 없으면 1개는 건너뛴다).
+- 실제 LLM으로는 D01을 한 번 실행했다. 보고 3건을 사람 개입 없이 처리했고 독립 채점을 통과했다([실행 증거](tests/evidence/2026-11-20-live-D01.json)).
+- 선급 규칙 검색을 붙인 D04 실제 실행도 독립 채점을 통과했다(2026-11-23·24, [검증 기록](docs/next-steps.md#2026-11-23-rag-검증)). 검색 평가는 질의 12개뿐이라 낙관적일 수 있다.
 - 그 실행 뒤에 코드가 수정됐다. 증거에 적힌 소스 해시는 실행 당시 코드의 값이다([실행 이후 수정](docs/next-steps.md#실행-이후-수정--2026-11-20-2026-11-22)).
 - 한 사례를 한 번 실행한 결과다. 일반적인 한국어 보고 정확도, 현장 성능, 실제 설비의 안전성을 보여 주지 않는다.
 - 정답표는 사람·팀 검토 전의 초안이다.
@@ -149,7 +176,9 @@ simulation/        앞으로 도착할 사건과 보고 문장 (시뮬레이션 
 evaluation/        채점 코드와 정답표 (채점기만 읽음)
 src/shipyard/      프로그램 본체
 tests/             테스트와 실행 증거
-config/            개발 정책, LLM 설정 템플릿
+config/            개발 정책, LLM 설정 템플릿, 선급 조항 주제 설정(rule-topics.json)
+references-local/  선급 규칙 추출본과 원본 자료 (Git 제외, 추출본은 팀 드라이브에서 받음)
+artifacts/         결과 DB, 임베딩 캐시, 비용 원장 (Git 제외)
 docs/              설계와 기록
 board/             팀 프로젝트 보드 (GitHub Pages + 구글 드라이브, 설정은 board/README.md)
 outputs/           실행 결과 (Git 제외)
@@ -161,5 +190,6 @@ outputs/           실행 결과 (Git 제외)
 - [데이터 계약](docs/data-contracts.md): 필드, 상태 변화, 실패 처리 규칙
 - [기술 결정](docs/decisions.md): 무엇을 왜 골랐는지
 - [개발 사례](data/README.md): 로봇·작업·시나리오의 값과 가정
+- [리포트 처리 사용법](docs/report-rag.md), [규칙 검색 안내](docs/welding-rule-retrieval.md): 선급 조항·앞선 결과 검색(RAG)
 - [검증 기록과 다음 작업](docs/next-steps.md): 날짜별 실행 증거, LLM 준비 절차
 - [설계 대조](docs/design-comparison.md), [출처](docs/sources.md): 원본 보고서와 달라진 점
