@@ -71,9 +71,9 @@ def outcome(report_id, text, kind="FITUP_FAILED"):
                               "status_at_run_end": "RELEASED", "hold_ticks": 6}]}
 
 
-def seed(store, run_id, case_id, finished, rows, *, data_policy=POLICY):
+def seed(store, run_id, case_id, finished, rows, *, data_policy=POLICY, termination="COMPLETED"):
     store.add_outcomes(rows, run_id=run_id, case_id=case_id, data_policy=data_policy,
-                       started_at=finished, finished_at=finished, termination="COMPLETED")
+                       started_at=finished, finished_at=finished, termination=termination)
 
 
 def test_fake_run_records_report_outcomes(tmp_path, rule_file):
@@ -116,6 +116,12 @@ def test_retrieval_only_sees_earlier_runs_and_other_cases(tmp_path):
         seed(store, "run-real", "D04", "2026-01-01T00:00:00+00:00", [outcome("D", "실데이터")],
              data_policy="PRODUCTION")
         seed(store, "run-now", "D05", "2026-01-01T00:00:00+00:00", [outcome("E", "현재 실행")])
+        # Kept as records, never offered as examples: the model failed, or the run did.
+        seed(store, "run-timeout", "D06", "2026-01-01T00:00:00+00:00",
+             [dict(outcome("F", "판 간격 불량 시간 초과"), adapter_status="MODEL_TIMEOUT")])
+        seed(store, "run-failed", "D07", "2026-01-01T00:00:00+00:00", [outcome("G", "판 간격 불량 실패 실행")],
+             termination="FAILED")
+        assert store.count() == 7
         client = Embeddings({"판 간격 불량": (1, 0), "핏업 불합격": (1, 0.1), "질의": (1, 0)})
         cutoff = "2026-06-01T00:00:00+00:00"
         retriever = HistoryRetriever(store, client, "embed-test", before=cutoff, data_policy=POLICY,

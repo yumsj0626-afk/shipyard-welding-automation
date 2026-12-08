@@ -263,6 +263,9 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
         if live_model is not None:
             live_model.close()
             llm_usage = {'run':ledger.summary(run_id), 'project':ledger.summary()}
+            # 과금 여부는 미확인이다. 입력 단가($0.10/100만 토큰)로 청구된다고 볼 때의 상한을 남긴다.
+            token_count = dict(live_model.token_count, billing='UNVERIFIED',
+                               micro_usd_if_billed_as_input=(live_model.token_count['counted_input_tokens'] + 9) // 10)
             ledger.close()
         repository.close()
         close_rules(rule_knowledge)
@@ -313,7 +316,8 @@ def run_case(case: str, output: Path, root: Path=ROOT, *, report_mode: str="stru
             manifest['llm'] = {'policy':llm_policy.model_dump(exclude={'project_id'}),
                 'policy_sha256':hashlib.sha256(llm_policy_path.read_bytes()).hexdigest(),
                 'sdk_version':importlib.metadata.version('openai'), 'generation_budget':llm_usage,
-                'pricing_scope':'estimated text generation only; token-count billing unverified'}
+                'token_count':token_count,
+                'pricing_scope':'generation_budget is estimated text generation only; token_count is an upper bound, billing unverified; embeddings not included'}
         (output/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     return summary
 

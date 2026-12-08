@@ -196,6 +196,9 @@ def test_mocked_responses_d01_matches_fake_execution_and_never_sends_private_inp
         "reserved_micro_usd": 0, "settled_micro_usd": 150,
         "committed_micro_usd": 150, "request_count": 6,
     }
+    counted = manifest["llm"]["token_count"]
+    assert counted["requests"] == 6 and counted["counted_input_tokens"] > 0 and counted["billing"] == "UNVERIFIED"
+    assert counted["micro_usd_if_billed_as_input"] == (counted["counted_input_tokens"] + 9) // 10
     assert "project_id" not in manifest["llm"]["policy"]
     assert "--allow-paid" in manifest["command"] and "--llm-policy" in manifest["command"]
     command = shlex.split(manifest["command"])

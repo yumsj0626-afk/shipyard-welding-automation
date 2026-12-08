@@ -183,7 +183,10 @@ class OutcomeStore:
             "SELECT outcome_id, case_id, run_finished_at, run_termination, report_id, text, target_json, "
             "adapter_status, event_kind, event_outcome, rule_refs_json, restrictions_json, job_completed "
             "FROM report_outcomes WHERE run_finished_at < ? AND data_policy = ? "
-            "AND run_id IS NOT ? AND case_id IS NOT ? ORDER BY run_finished_at DESC, outcome_id",
+            "AND run_id IS NOT ? AND case_id IS NOT ? "
+            # Failed runs and reports the model never judged stay recorded but are not examples.
+            "AND run_termination != 'FAILED' AND adapter_status IN ('READY', 'NEEDS_CLARIFICATION') "
+            "ORDER BY run_finished_at DESC, outcome_id",
             (before, data_policy, exclude_run_id, exclude_case_id)).fetchall()
         result = []
         for row in rows:
