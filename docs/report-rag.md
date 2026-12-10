@@ -74,14 +74,16 @@ uv run --locked --extra llm python -m shipyard run-live --case D02 --allow-paid 
 | `--rule-search` | `hybrid` | 선급 조항 검색 방식. `keyword`면 임베딩을 쓰지 않음 |
 | `--rule-embed-model` | `text-embedding-3-large` | 선급 조항 임베딩 모델. 벡터는 `artifacts\rule-embeddings.sqlite3`에 캐시 |
 | `--llm-policy` | `config\llm-policy.<사례>.local.json` | 승인 정책 |
+| `--agent-arch` | `single` | 보고 해석 구조. `split`은 역할 분리(C)이고 정책의 보고당 호출 상한 3이 필요하다([X01 설계](x01-arms.md)) |
+| `--llm-ledger` | `artifacts\llm-budget.sqlite3` | 생성 비용 원장. 한도가 다른 정책(X01 템플릿 등)은 원장을 따로 둔다 |
 
-`run --report-mode responses`도 같은 처리를 하지만 `--llm-policy`, `--rules`, `--history`를 직접 지정해야 하고 채점은 별도로 실행한다.
+`run --report-mode responses`도 같은 처리를 하지만 `--llm-policy`, `--rules`, `--history`를 직접 지정해야 하고 채점은 별도로 실행한다. `experiment`에 같은 옵션을 주면 실행 → 채점 → 보드 업로드를 한 번에 한다([AGENTS.md](../AGENTS.md)).
 
 ### API 호출 수와 비용
 
-리포트 1건마다 생성 요청 2회(조회 선택, 사건 제안)다. 리포트 수는 D01·D02·D03이 3건, D04가 2건이다. 생성마다 같은 입력의 토큰 수를 먼저 확인하는 요청이 1회 더 있다. 결과 DB 검색의 임베딩 요청은 리포트마다 1회이고, 아직 벡터가 없는 행이 처음 검색될 때 추가된다. 검색 대상이 없으면 호출하지 않는다. 선급 조항 검색은 근거 조회마다 질의 임베딩 1회가 붙는다. 처음 실행할 때만 추출본 991개 조각을 한 번 임베딩한다(약 $0.05).
+기본 단일 구조는 리포트 1건마다 생성 요청 2회(조회 선택, 사건 제안)이고, X01의 B3(자기 검토 추가)와 C(역할 분리)는 3회다. 리포트 수는 D01·D02·V1·V2·V6이 3건, D04·V3이 2건, D03이 1건이다. 생성마다 같은 입력의 토큰 수를 먼저 확인하는 요청이 1회 더 있다. 결과 DB 검색의 임베딩 요청은 리포트마다 1회이고, 아직 벡터가 없는 행이 처음 검색될 때 추가된다. 검색 대상이 없으면 호출하지 않는다. 선급 조항 검색은 근거 조회마다 질의 임베딩 1회가 붙는다. 처음 실행할 때만 추출본 991개 조각을 한 번 임베딩한다(약 $0.05).
 
-생성 비용 원장(`artifacts\llm-budget.sqlite3`)은 보고·실행·프로젝트당 $0.005·$0.05·$0.10을 상한으로 예약·정산한다. 임베딩과 토큰 계산 요청은 이 상한에 포함되지 않는다. 토큰 계산 요청은 과금 여부가 미확인이라 `manifest.json`의 `llm.token_count`에 요청 수, 계산된 입력 토큰 합계, 입력 단가로 청구된다고 볼 때의 상한(`micro_usd_if_billed_as_input`)을 남긴다.
+생성 비용 원장(`artifacts\llm-budget.sqlite3`)은 정책의 보고·실행·프로젝트 상한으로 예약·정산한다. 기본 정책은 $0.005·$0.05·$0.10, X01 템플릿(`config/llm-policy.x01.json`)은 $0.0051·$0.05·$6.12다. 임베딩과 토큰 계산 요청은 이 상한에 포함되지 않는다. 토큰 계산 요청은 과금 여부가 미확인이라 `manifest.json`의 `llm.token_count`에 요청 수, 계산된 입력 토큰 합계, 입력 단가로 청구된다고 볼 때의 상한(`micro_usd_if_billed_as_input`)을 남긴다.
 
 ### 결과를 API 없이 쌓기
 

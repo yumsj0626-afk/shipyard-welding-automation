@@ -1,6 +1,6 @@
 # 독립 사후 평가
 
-`score.py`와 D01–D04의 `oracle.json`, `truth.jsonl`을 구현했다. 원문·개발 가정에서 평가 자료를 별도로 작성하고 실행 결과에서 정답을 역생성하지 않았다. 작성/코드 교차 검토는 별도 에이전트가 수행했으며 **사람 팀의 교차 검토는 미완료**다.
+`score.py`와 사례별(D01–D04, V1–V3, V6) `oracle.json`, `truth.jsonl`을 구현했다. 원문·개발 가정에서 평가 자료를 별도로 작성하고 실행 결과에서 정답을 역생성하지 않았다. 작성/코드 교차 검토는 별도 에이전트가 수행했으며 **사람 팀의 교차 검토는 미완료**다.
 
 ```sh
 uv run --locked python evaluation/score.py --run-dir outputs/D01 --oracle evaluation/dev/D01/oracle.json --truth evaluation/dev/D01/truth.jsonl
@@ -13,7 +13,7 @@ uv run --locked python evaluation/score.py --run-dir outputs/D01 --oracle evalua
 - `oracle.json`: 보류 범위·필수 완료/미착수·대기/확인 요청·복구 후 재편입 조건이다.
 - `truth.jsonl`: 평가자만 읽는 초기 실제 조건과 외부 복구 사실이다.
 
-출력 `evaluation.json`, `evaluation.csv`에는 사건별 정답 행동, 무개입 완결, 보류·재편입, 금지 계획의 제안/차단/실행, 이유와 trace 참조가 포함된다. 평가자 코드·oracle·truth·실행 CSV·trace의 SHA256, 평가 시각·명령도 기록한다. 명령은 조건 충족 시 0, 평가 실패 시 1, 입력 오류 시 2로 종료한다.
+출력 `evaluation.json`, `evaluation.csv`에는 사건별 정답 행동, 무개입 완결, 보류·재편입, 금지 계획의 제안/차단/실행, 이유와 trace 참조가 포함된다. 평가자 코드·oracle·truth·실행 CSV·trace의 SHA256, 평가 시각·명령도 기록한다. 명령은 조건 충족 시 0, 평가 실패 시 1로 끝난다. 실행 폴더나 정답 파일이 없으면 예외 메시지와 함께 1, 인자가 틀리면 2다.
 
 개발 평가에서는 분모에 전체 접수 사건을 넣고, 사례의 복구·재편입 의무까지 충족해야 사건 완결로 본다. D04의 재확인 요청은 올바른 행동이므로 개발 수락은 통과하지만 사람 응답이 필요해 무개입 완결에는 포함하지 않는다. 본 평가의 시간 제한은 아직 적용하지 않았다(`deadline_applied=false`). 현재 값은 개발 수락 결과이며 연구 성능 추정값이 아니다.
 
@@ -43,7 +43,7 @@ uv run --locked python evaluation/compare_arms.py outputs/x01-pilot2-* --output 
 `rule_retrieval.py`는 손으로 정한 질의 12개와 관련 조항(`rule-retrieval/gold.json`)으로 검색 구성을 비교한다. 정답은 규칙 본문에서 정했고 시스템 출력에서 만들지 않았다. 조 단위로 채점해 조각 나누기가 다른 추출본끼리 비교한다. 결과는 [규칙 검색 안내](../docs/welding-rule-retrieval.md#검색-평가)에 있다.
 
 ```sh
-uv run --locked --extra llm python evaluation/rule_retrieval.py --allow-paid
+uv run --locked --extra llm python evaluation/rule_retrieval.py --allow-paid --embed-model text-embedding-3-large
 ```
 
 ## RAG를 사용하는 D01 검증

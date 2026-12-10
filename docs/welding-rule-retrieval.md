@@ -6,7 +6,7 @@
 | --- | --- |
 | `references-local/kr-2026-part2-rules.jsonl` | 기본 추출본. 규칙·적용지침·부록 전체를 991개 조각으로 나눔 |
 | `config/rule-topics.json` | 기본 주제 설정. 관측 종류별 검색어와 장·절 범위 |
-| `references-local/kr-2026-welding-rules.jsonl` | 이전 18개 발췌본. 비교용 |
+| `references-local/kr-2026-welding-rules.jsonl` | 이전 18개 발췌본. 비교용(추출기를 지워 새로 만들 수 없다) |
 | `config/rule-topics.curated.json` | 18개 발췌본용 주제 설정 |
 | `artifacts/rule-embeddings.sqlite3` | 임베딩 캐시(Git 제외). 처음 쓸 때 자동으로 만든다 |
 
@@ -105,7 +105,7 @@ uv run --no-project --with pypdf==7.1.1 python data/extract_kr_part2_rules.py '<
 - **재현성.** 같은 PDF와 pypdf 버전이면 바이트까지 같은 파일이 나온다.
 - **알려진 한계.** 표는 pypdf가 칸 순서대로 풀어 쓴 텍스트로 남는다. 표 아래 비고의 (1), (2)…가 호로 인식되어 303처럼 조각 경계가 어긋나는 곳이 있다.
 
-이전 18개 발췌본은 `data/extract_kr_welding_rules.py`로 만든다. 303·304·402·407조와 그 적용지침만 손으로 골라 나눈 것이다.
+이전 18개 발췌본은 303·304·402·407조와 그 적용지침만 손으로 골라 나눈 것이다. 그 추출기(`data/extract_kr_welding_rules.py`)는 2026-11-24 커밋 `577cca0`에서 지웠다. 비교 평가의 18개 발췌본 구성에는 이미 만들어 둔 파일이 `references-local/`에 있어야 한다.
 
 ## 검색 방식
 
@@ -167,7 +167,7 @@ uv run --locked --extra llm python -m shipyard search-rules --allow-paid '맞춤
 
 ```powershell
 uv run --locked python evaluation/rule_retrieval.py                          # 키워드 구성만
-uv run --locked --extra llm python evaluation/rule_retrieval.py --allow-paid  # 임베딩·하이브리드 추가
+uv run --locked --extra llm python evaluation/rule_retrieval.py --allow-paid --embed-model text-embedding-3-large  # 임베딩·하이브리드 추가(기본 small)
 ```
 
 2026-11-24 결과(상위 5개)는 다음과 같다.
@@ -188,7 +188,7 @@ uv run --locked --extra llm python evaluation/rule_retrieval.py --allow-paid  # 
 
 `analyze-report`는 현재 보고에 맞는 조항을 검색하고, 선택한 발췌와 과거 실행 결과를 GPT에 전달한다. 리포트 결과의 `analysis.rule_basis`에 실제 인용한 조항과 적용 이유가, `rule_sources`에 검색한 출처와 페이지가 나온다. [단독 분석 및 시뮬레이션 실행](report-rag.md)
 
-`fake` 및 `responses` 실행에 `--rules`를 주면 근거 조회에 선급 발췌를 추가한다. 인용한 `rule_refs`는 조회 목록과 대조하고 현재 관측의 `evidence_ids`는 기존 사건 검사를 거친다. Responses에서 규칙을 사용하는 제안에는 조항 인용이 필요하다. 조회·인용한 조항은 공용 결과 DB의 `rules_retrieved_json`, `rule_refs_json`에도 남는다. `manifest.json`의 `rule_knowledge.retrieval`에 검색 방식과 임베딩 모델이 기록된다.
+`fake` 및 `responses` 실행에 `--rules`를 주면 근거 조회에 선급 발췌를 추가한다. 인용한 `rule_refs`는 조회 목록과 대조하고 현재 관측의 `evidence_ids`는 기존 사건 검사를 거친다. Responses에서 규칙을 사용하는 제안에는 조항 인용이 필요하다. 다만 로봇 접근성(`PAIR_REACHABILITY`) 보고는 제2편에 맞는 조항이 없어 발췌를 붙이지 않고 인용도 요구하지 않는다(2026-12-09). 조회·인용한 조항은 공용 결과 DB의 `rules_retrieved_json`, `rule_refs_json`에도 남는다. `manifest.json`의 `rule_knowledge.retrieval`에 검색 방식과 임베딩 모델이 기록된다.
 
 ```powershell
 uv run --locked python -m shipyard run --case D01 --report-mode fake --rules references-local/kr-2026-part2-rules.jsonl --output outputs/D01-rules

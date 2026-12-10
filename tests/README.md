@@ -1,6 +1,6 @@
 # 개발 검증
 
-**현재 341개가 통과한다(2026-12-09, 해결 사례 검색·접근성 인용 변경 뒤 macOS. 선급 추출본이 없으면 1개를 건너뛰고, `--extra llm` 없이는 277개 통과·6개 건너뜀이다).** board-sync 병합 뒤에는 339개, 변형 사례 V1·V2·V3·V6 추가 뒤에는 328개, RAG 브랜치 병합 직후에는 324개였다. 2026-11-22에는 295개가 통과했다. 아래 291개 기록 이후 회귀 테스트 4개가 추가됐고 런타임 코드도 바뀌었다([실행 이후 수정](../docs/next-steps.md#실행-이후-수정--2026-11-20-2026-11-22)).
+**현재 388개가 통과한다(2026-12-09, X01 구현 뒤. 선급 추출본이 없으면 1개를 건너뛰고, `--extra llm` 없이는 SDK 의존 테스트를 건너뛴다).** 해결 사례 검색·접근성 인용 변경 뒤에는 341개, board-sync 병합 뒤에는 339개, 변형 사례 V1·V2·V3·V6 추가 뒤에는 328개, RAG 브랜치 병합 직후에는 324개였다. 2026-11-22에는 295개가 통과했다. 아래 291개 기록 이후 회귀 테스트 4개가 추가됐고 런타임 코드도 바뀌었다([실행 이후 수정](../docs/next-steps.md#실행-이후-수정--2026-11-20-2026-11-22)).
 
 정형/fake 경로와 Responses 공급자·비용·승인 경계 검사를 구현했다. **2026-11-20 SDK extra 포함 전체 291개를 다시 실행해 통과**했으며, 기존 186개 테스트와 런타임 코드는 변경하지 않았다. 같은 날 승인된 실제 Luna 합성 D01 1회도 독립 평가를 통과했다. [이번 테스트·실행 증거](evidence/2026-11-20-live-D01.json)와 [검증 기록](../docs/next-steps.md)에 구분해 남긴다.
 
@@ -31,7 +31,7 @@ uv run --locked --extra llm pytest -q
 | `test_information_boundary.py` | 공개 로더의 실제 파일 접근, 금지 의존관계, extra-field 거부와 미래/oracle/truth sentinel이 솔버 입력에 없는지 검사 |
 | `test_integration.py` | D01–D04 전체 실행·별도 평가·CLI 조회·출력 덮어쓰기 거부 |
 | `test_reports.py` | 보고 strict 계약·현재 근거 조회·권한/대상/인용 검증·오류 fallback·호출/조회/크기 상한·수리와 실제 완료 구분 |
-| `test_reports_integration.py` | 정형/fake D01–D04 실행과 독립 채점 동등성, 모델/솔버 미래정보 경계, 보고 중복·충돌·stale·원자 rollback, CLI와 manifest |
+| `test_reports_integration.py` | 정형/fake 8개 사례 실행과 독립 채점 동등성, 모델/솔버 미래정보 경계, 보고 중복·충돌·stale·원자 rollback, CLI와 manifest |
 | `test_llm_budget.py` | 요청 전 원자 예약, 보고/실행/프로젝트 한도, 영속 요청 횟수, 재시작·경쟁·정산 오류·다른 DB 보존 |
 | `test_responses.py` | 실제 SDK의 모의 HTTP 직렬화, native function 연결, privacy·오류/usage·비동기 deadline·숨은 retry 방지 |
 | `test_responses_integration.py` | 모의 Responses D01과 fake/독립 평가 동등성, 미래/정답 wire 차단, 사전 승인/자격/hash 차단·preflight |
@@ -39,6 +39,9 @@ uv run --locked --extra llm pytest -q
 | `test_extract_part2_rules.py` | 추출기의 항·호 분할, 연속 번호만 항으로 인정, 긴 항 자르기, 수식 글리프 변환, 전체 추출본(있을 때)의 범위와 로드 |
 | `test_rule_hybrid.py` | 키워드가 놓친 표현을 임베딩이 찾는지, 장 접두어로 같은 조 번호 분리, 조당 2개 상한, 벡터 캐시 재사용과 API 없는 주제 검사, 임베딩 실패 |
 | `test_evaluation.py` | 수작업 허용 실행과 잘못된 실행·복구·검사기 판정 등을 주입하여 독립 채점·추적·해시 검사 |
+| `test_x01_arms.py` | 단일(B3)·역할 분리(C) 구조의 모든 사례 독립 채점 통과, split fake 대본 재생, Wilson·CMH 계산, 프롬프트가 바뀌면 다른 팔로 나뉨 |
+| `test_edd_compare.py` | X05 배차 계획의 검사기 통과, 고정 시드 재현, 지표와 솔버 목적값 일치 |
+| `test_drive.py` | 보드 업로드 요약의 허용 필드·홈 경로 거부·덮어쓰기 거부, board-sync 미리 보기와 행 단위 반영, `experiment`가 브라우저 로그인을 기다리지 않음 |
 
 `pytest` console entry와 `python -m pytest`의 경로 차이를 해결하기 위해 pytest 설정에서 프로젝트 루트를 추가했다. 평가 모듈을 테스트가 import하기 위한 설정이며 운영 패키지가 평가 자료를 읽도록 만든 것이 아니다.
 

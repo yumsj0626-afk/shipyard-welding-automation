@@ -1,6 +1,6 @@
 # 최소 사건·문장형 보고 처리의 구현 아키텍처
 
-2026-11-20 실행 확인 반영. **단일 Python 실행 프로그램에서 로봇 2대·작업 5개의 D01–D04 정형 사건과 가짜 모델을 사용하는 문장형 보고를 처리한다.** 같은 보고 인터페이스에 OpenAI Responses 공급자 어댑터와 별도 비용 원장을 구현했다. 모든 입력은 같은 근거·사건 검사, 상태 저장, 재계획, 독립 실행 검사, 시뮬레이션과 추적 경로에 합류한다. **승인된 실제 Luna 합성 D01 1회를 완료하여 작업 5개·보고 3건의 무개입 완결과 독립 평가 통과를 확인했다.** 실제 count 6회·생성 6회를 수행했으며 추가 유료 실행은 이번 승인에 포함되지 않는다. [실행 증거](../tests/evidence/2026-11-20-live-D01.json)는 이 단일 사례에 한정된다. count API의 별도 청구·보관 조건과 실제 청구액은 미확인이다. 일반 한국어 품질·단일/역할 분리 비교와 본 비교실험은 아직 검증하지 않았다.
+2026-11-20 실행 확인 반영. **단일 Python 실행 프로그램에서 로봇 2대·작업 5개의 D01–D04 정형 사건과 가짜 모델을 사용하는 문장형 보고를 처리한다.** 같은 보고 인터페이스에 OpenAI Responses 공급자 어댑터와 별도 비용 원장을 구현했다. 모든 입력은 같은 근거·사건 검사, 상태 저장, 재계획, 독립 실행 검사, 시뮬레이션과 추적 경로에 합류한다. **승인된 실제 Luna 합성 D01 1회를 완료하여 작업 5개·보고 3건의 무개입 완결과 독립 평가 통과를 확인했다.** 실제 count 6회·생성 6회를 수행했으며 추가 유료 실행은 이번 승인에 포함되지 않는다. [실행 증거](../tests/evidence/2026-11-20-live-D01.json)는 이 단일 사례에 한정된다. count API의 별도 청구·보관 조건과 실제 청구액은 미확인이다. 일반 한국어 품질과 본 비교실험은 아직 검증하지 않았다(단일/역할 분리 예비실험은 아래 2026-12-09 갱신).
 
 2026-11-23 갱신. D01–D04는 기본 개발 사례다. 실행기는 사례 ID로 공개 입력과 외부 사건을 찾고, 같은 구조의 추가 사례도 처리한다. [검증 기록](next-steps.md#2026-11-23-rag-검증)
 
@@ -92,13 +92,16 @@ flowchart TD
 | `controller.py`: `Controller.handle_batch`, `handle_report_batch`, `plan_and_apply`, `authorize_phase_start`, `complete_phase` | 도착 사건/보고/관측·공개 저장소 인터페이스·정책 → 처리 결과·시작 관측·대기/확인 요청 | 저장 순서를 조율하는 업무 모듈. 보고 해석 뒤에도 같은 events→constraints→scheduler→checker→repository 경로를 호출. 오래된 해석 결과는 최신 상태의 확인 필요 사건으로 전환 |
 | `simulator.py`: `Simulator.load`, `register_completion`, `due_events`, `next_tick` | 전용 외부 사건 파일·승인된 시작 관측 → 현재 도착 사건/완료 관측·드라이버용 다음 tick | **기준 DB 쓰기 없음**. 두 heapq에 미래 외부 입력과 완료 관측을 보관하며 CLI에만 다음 tick을 제공. 시간 진행과 지시 시작 호출은 CLI 담당 |
 | `reporting.py`: `export_run`, `inspect_run` | 읽기 전용 실행 DB → JSONL·CSV·JSON 요약; 저장된 summary → 조회 결과 | 기준 DB를 변경하지 않고 내보낸 파일을 작성. `inspect_run`은 `summary.json`을 읽으며 DB 전체 추적 탐색 UI는 없음 |
-| `cli.py`: `load_public_case`, `run_case`, `main`; `__main__.py` | 명령행 인자·설정 → 사례 로딩·시간 진행·현재 지시 시작 요청·출력 | **시뮬레이션 실행 드라이버**. 초기 DB 생성 이후 업무 변경은 controller 경유. 공개 초기값·미래 큐·평가자료를 한 DTO로 합치지 않음 |
+| `cli.py`: `load_public_case`, `run_case`, `main`; `__main__.py` | 명령행 인자·설정 → 사례 로딩·시간 진행·현재 지시 시작 요청·출력 | **시뮬레이션 실행 드라이버**. 초기 DB 생성 이후 업무 변경은 controller 경유. 공개 초기값·미래 큐·평가자료를 한 DTO로 합치지 않음. `experiment`는 실행 뒤 `evaluation/score.py`를 별도 프로세스로 부르고 보드에 올림 |
+| `case_files.py`: `validate_case_id`, `case_input_files` | 사례 ID → 검사된 ID와 사례별 입력 파일 경로 | 쓰기 없음. cli와 responses가 함께 써 승인 해시의 대상 파일을 한 곳에서 정함 |
+| `drive.py`: `upload_run`, `sync_board` | 끝난 실행 폴더·보드 변경 파일 → 드라이브 `runs/`의 실행 요약, `board.json` 행 반영 | 실행 뒤 CLI(`experiment`, `upload-drive`, `board-sync`)만 부름. 허용 필드만 올리고 홈 경로가 섞이면 거부. 기준 DB·모델 도구와 연결되지 않음 |
 | `evaluation/score.py`: `score_records`, `score_run`, `main` | 실행 CSV/추적·독립 정답·평가자 환경 사실 → 개발 수락 채점·오류 이유 | 실행 후 별도 명령. 운영 검사 함수를 import하지 않고 독립 채점하여 `evaluation.json`/CSV 작성. 운영 지시·DB 수정 권한 없음. 본 비교실험 실행기는 아님 |
 
 ### 의존관계 규칙
 
 - `contracts`는 하위 공통 정의이고 업무 모듈을 참조하지 않는다. `repository`는 저장 계약을 구현하며 솔버·시뮬레이터를 호출하지 않는다.
 - `constraints`, `scheduler`, `checker`는 복사된 공개 DTO를 받는다. 로더 전체·저장소 파일 경로·시뮬레이터 객체를 받지 않는다.
+- `drive`는 실행이 끝난 뒤 CLI만 import한다. controller·simulator·보고 어댑터는 업로드·파일 쓰기·외부 전송 도구를 받지 않는다.
 - controller가 공개 업무 흐름을 조율하고 CLI의 드라이버가 시간 진행과 외부 사건 도착을 조율한다. controller에 미래 큐를 가진 simulator 객체를 넘기지 않는다.
 - `reports`는 공개 snapshot에서 업무 대상·현재성·허용 사건 정보를 구성한다. 활성화된 RAG에서는 여기에서 찾은 유사 사례와 승인된 조항 조회 결과도 모델 요청에 담을 수 있다. 모델 응답 스키마의 호스트 메타데이터는 프로그램이 소유한다.
 - `responses`는 외부 전송할 필드를 제한한다. 첫 API 입력은 보고 본문·대상 힌트·현재 ID·허용 사건 종류·tick 및 승인된 유사 사례다. 조회 뒤에는 현재 조회 결과, 선급 발췌 및 공급자의 이전 도구 호출을 연결한다. `split`은 역할마다 대화 기록 없이 따로 요청한다. 근거 검증 역할은 해석 결과와 조회 결과(선급 발췌 포함)만, 조율 역할은 해석·검증 결과와 현재 ID·허용 사건 종류만 받는다. 키와 내부 실행 ID는 프롬프트에 넣지 않는다.
@@ -198,7 +201,7 @@ SQLite 한 파일을 실행별 기준 저장소로 사용한다. 현재 DDL은 `
 
 ## 현재 파일 배치
 
-아래 코드·설정·데이터 파일은 실제 존재한다. D01을 대표로 표시했으며 D02–D04에도 공개 초기값/근거, 전용 사건 흐름과 독립 정답/환경 사실 파일이 있다. `outputs/`와 비용 원장 파일은 실행 시 생성하며 Git에 포함하지 않는다.
+아래 코드·설정·데이터 파일은 실제 존재한다. D01을 대표로 표시했으며 다른 사례(D02–D04, V1–V3, V6)에도 공개 초기값/근거, 전용 사건 흐름과 독립 정답/환경 사실 파일이 있다. `outputs/`와 비용 원장 파일은 실행 시 생성하며 Git에 포함하지 않는다.
 
 ```text
 .
@@ -208,25 +211,27 @@ SQLite 한 파일을 실행별 기준 저장소로 사용한다. 현재 DDL은 `
 ├── config/
 │   ├── dev-policy.json                  # 개발 정책·솔버 설정·계약 버전
 │   ├── llm-policy.json                  # 실행 비활성 공용 템플릿(사례 해시 없음)
+│   ├── llm-policy.x01.json              # X01 템플릿(보고당 호출 상한 3, 프로젝트 한도 $6.12)
 │   ├── llm-policy.<사례>.local.json      # prepare-case-policy가 만드는 사례별 승인 정책, Git 제외
 │   ├── rule-topics.json                 # 관측 종류 → 선급 조항 검색어·장절 범위(제2편 전체용)
-│   └── rule-topics.curated.json         # 이전 18개 발췌본용 주제
+│   ├── rule-topics.curated.json         # 이전 18개 발췌본용 주제
+│   └── drive.json                       # 팀 드라이브 폴더 ID(보드 업로드)
 ├── data/
 │   ├── extract_kr_part2_rules.py        # 제2편 PDF 전체 → 조·항 단위 추출본
-│   ├── extract_kr_welding_rules.py      # 이전 18개 발췌본 추출(비교용)
 │   └── dev/D01/
 │       ├── initial.json                 # 시스템 공개 초기 상태
 │       └── evidence.json                # 현재까지 공개된 근거
 ├── references-local/
 │   ├── kr-2026-part2-rules.jsonl        # 기본 선급 추출본(991개 조각)
-│   └── kr-2026-welding-rules.jsonl      # 이전 18개 발췌본(비교용)
+│   └── kr-2026-welding-rules.jsonl      # 이전 18개 발췌본(비교용, 추출기는 삭제됨)
 ├── simulation/
 │   ├── dev/D01/events.jsonl             # 드라이버만 읽는 외부 사건 흐름
-│   └── reports/D01.jsonl                # 문장과 fake 응답; D02–D04도 존재
+│   └── reports/D01.jsonl                # 문장과 fake 응답; 다른 사례도 존재
 ├── src/shipyard/
 │   ├── __init__.py
 │   ├── __main__.py
 │   ├── cli.py
+│   ├── case_files.py                    # 사례 ID 검사와 입력 경로
 │   ├── contracts.py
 │   ├── repository.py
 │   ├── schema.sql
@@ -243,11 +248,14 @@ SQLite 한 파일을 실행별 기준 저장소로 사용한다. 현재 DDL은 `
 │   ├── checker.py
 │   ├── controller.py
 │   ├── simulator.py
-│   └── reporting.py
+│   ├── reporting.py
+│   └── drive.py                         # 실행 뒤 팀 드라이브 업로드·보드 행 반영
 ├── tests/                               # 계약·모듈·실패 주입·통합 검증
 ├── evaluation/
 │   ├── score.py
 │   ├── rule_retrieval.py                # 선급 조항 검색 구성 비교
+│   ├── compare_arms.py                  # X01 구성 비교 집계·CMH 검정
+│   ├── edd_compare.py                   # X05 EDD·ATC 대 CP-SAT 비교
 │   ├── rule-retrieval/gold.json         # 손으로 정한 질의별 관련 조항
 │   └── dev/D01/
 │       ├── oracle.json                  # 독립 작성한 허용·금지 행동
@@ -270,7 +278,7 @@ SQLite 한 파일을 실행별 기준 저장소로 사용한다. 현재 DDL은 `
 
 ## 설치와 실행 명령
 
-저장소 루트에서 실행한다. uv는 먼저 설치되어 있어야 한다. `uv sync --locked`는 저장소의 lockfile로 Python 환경과 의존성을 맞춘다. 현재 D01–D04의 로컬 실행을 확인했으며 팀원의 다른 OS에서 실행한 것으로 확대하지 않는다.
+저장소 루트에서 실행한다. uv는 먼저 설치되어 있어야 한다. `uv sync --locked`는 저장소의 lockfile로 Python 환경과 의존성을 맞춘다. CI(`.github/workflows/test.yml`)가 ubuntu·windows·macOS에서 테스트와 D01 실행·채점을 돌리고, 2026-12-09 `main`에서 세 OS 모두 통과했다. 팀원 컴퓨터에서 확인한 것은 아니다.
 
 ```bash
 uv sync --locked
@@ -296,7 +304,7 @@ uv run --locked --extra llm python -m shipyard run-live --case D04 --allow-paid 
 
 2026-11-23부터 합성 사례의 실제 실행에는 사례별 승인 정책과 `--allow-paid`를 사용한다. 환경 변수나 루트 `.env`에서 자격 증명을 읽고 정책의 프로젝트 ID가 있으면 우선한다. `run-live`는 공용 결과 DB를 검색·기록하고 정답 파일이 있으면 채점한다. [사례별 실행과 옵션](report-rag.md#실행)
 
-현재 범위는 정형 D01–D04, 같은 사례의 가짜 모델 보고 경로, Responses 공급자 어댑터·모의 검증, 실제 모델 탐색 실행 25회(2026-11-20 D01 1회부터 12-09까지, DEC-08), X01 두 구조(`--agent-arch single`·`split`)의 구현·fake 검증과 예비실험 1·2차(2026-12-09, 각 48회)다. 예비 결과는 결론에 쓰지 않는다([X01 예비실험](x01-pilot.md)). 일반 한국어 품질, 역할 분리 비교의 본 실험(480회, 미승인), crash 후 자동 재개, DB 자동 migration, 웹 탐색 화면, 본 평가의 규모·반복·시간 기준은 완료에 포함하지 않는다. 실제 실행·채점 증거와 검증 범위는 루트 README 및 [다음 작업](next-steps.md)에 기록한다. 2026-11-23·24에 정형·fake D01–D04, 결과 DB를 쓰는 모의 Responses, D04 실제 Responses 실행과 독립 채점을 확인했다. 실제 설비 제어와 본 비교실험의 검증은 후속 범위다.
+현재 범위는 정형 D01–D04, 8개 사례(D01–D04, V1–V3, V6)의 가짜 모델 보고 경로, Responses 공급자 어댑터·모의 검증, 실제 모델 탐색 실행 25회(2026-11-20 D01 1회부터 12-09까지, DEC-08), X01 두 구조(`--agent-arch single`·`split`)의 구현·fake 검증과 예비실험 1·2차(2026-12-09, 각 48회)다. 예비 결과는 결론에 쓰지 않는다([X01 예비실험](x01-pilot.md)). 일반 한국어 품질, 역할 분리 비교의 본 실험(480회, 미승인), crash 후 자동 재개, DB 자동 migration, 웹 탐색 화면, 본 평가의 규모·반복·시간 기준은 완료에 포함하지 않는다. 실제 실행·채점 증거와 검증 범위는 루트 README 및 [다음 작업](next-steps.md)에 기록한다. 2026-11-23·24에 정형·fake D01–D04, 결과 DB를 쓰는 모의 Responses, D04 실제 Responses 실행과 독립 채점을 확인했다. 실제 설비 제어와 본 비교실험의 검증은 후속 범위다.
 
 ## 후속 연결
 

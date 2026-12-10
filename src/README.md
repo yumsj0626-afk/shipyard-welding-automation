@@ -1,6 +1,6 @@
 # 구현 코드 위치와 경계
 
-**정형 사건 기반 최소 애플리케이션, 가짜 모델 보고 어댑터와 OpenAI Responses 공급자 어댑터가 `src/shipyard/`에 구현되어 있다.** Python 3.13.18에서 CP-SAT·Pydantic을 런타임 의존성으로, pytest를 개발 의존성으로 사용한다. SQLite·heapq·argparse는 표준 라이브러리다. `pyproject.toml`, `uv.lock`, `.python-version`으로 실행 환경을 고정한다. OpenAI SDK 3.46.0은 선택적 `llm` extra로 설치·고정했으며 정형/fake 실행에서는 필요하지 않다. **2026-11-20 런타임 변경 없이 실제 Luna 합성 D01 1회를 실행해 보고 3건·작업 5개 무개입 완결과 독립 평가 통과를 확인했다.** [실행 증거](../tests/evidence/2026-11-20-live-D01.json)에 기록하며 일반 언어 품질로 확대하지 않는다. 2026-11-23부터 선급 조항과 앞선 실행 결과를 찾아 보고 해석에 붙이는 [리포트 RAG](../docs/report-rag.md)도 구현한다.
+**정형 사건 기반 최소 애플리케이션, 가짜 모델 보고 어댑터와 OpenAI Responses 공급자 어댑터가 `src/shipyard/`에 구현되어 있다.** Python 3.13.18에서 CP-SAT·Pydantic을 런타임 의존성으로, pytest를 개발 의존성으로 사용한다. SQLite·heapq·argparse는 표준 라이브러리다. `pyproject.toml`, `uv.lock`, `.python-version`으로 실행 환경을 고정한다. OpenAI SDK 3.46.0은 선택적 `llm` extra로 설치·고정했으며 정형/fake 실행에서는 필요하지 않다. 보드 업로드용 google-auth-oauthlib 1.5.0은 선택적 `drive` extra다. **2026-11-20 런타임 변경 없이 실제 Luna 합성 D01 1회를 실행해 보고 3건·작업 5개 무개입 완결과 독립 평가 통과를 확인했다.** [실행 증거](../tests/evidence/2026-11-20-live-D01.json)에 기록하며 일반 언어 품질로 확대하지 않는다. 2026-11-23부터 선급 조항과 앞선 실행 결과를 찾아 보고 해석에 붙이는 [리포트 RAG](../docs/report-rag.md)도 구현한다.
 
 실제 모듈 API·입출력·권한과 파일 배치는 [아키텍처](../docs/architecture.md)에, 필드·상태 전이·실패 처리는 [데이터 계약](../docs/data-contracts.md)에 모았다. 이 파일에서 같은 명세를 중복 정의하지 않는다.
 
@@ -10,17 +10,18 @@
 - `openai_settings.read_openai_settings`는 루트 `.env`에서 프로젝트 ID와 API 키를 읽는다. 환경 변수에 설정된 값이 우선한다.
 - `history`는 실행이 끝난 뒤 리포트별 결과를 공용 결과 DB에 쌓고, 이후 실행에 앞선 결과만 임베딩으로 검색해 준다.
 - `report_retrieval`은 OpenAI 임베딩 클라이언트와 GPT 단독 분석을 담당한다.
-- `rule_knowledge`는 선급 추출본을 검색한다. FTS5 키워드 순위에 임베딩 순위를 RRF로 합치며(임베딩이 없으면 키워드만), 보고 분류별 검색어와 장·절 범위는 `config/rule-topics.json`에서 읽는다.
-- `rule_knowledge.RuleKnowledge`는 한국선급 발췌에서 적용 후보 조항을 조회하고 원본 페이지와 함께 반환한다.
+- `rule_knowledge`는 선급 추출본을 검색한다. FTS5 키워드 순위에 임베딩 순위를 RRF로 합치며(임베딩이 없으면 키워드만), 보고 분류별 검색어와 장·절 범위는 `config/rule-topics.json`에서 읽는다. 적용 후보 조항을 원본 페이지와 함께 반환한다.
 
 - `llm_budget.BudgetLedger`: 운영 DB와 별도인 `artifacts/llm-budget.sqlite3`(`--llm-ledger`로 바꿀 수 있다)에 생성 비용을 사전 예약하고 SDK usage 기반 추정액으로 정산한다. 보고·실행·프로젝트 누적 상한을 확인하며 결과 미확정 예약은 남긴다. 실제 청구서나 계정 전체 비용 한도를 대체하지 않는다.
 - `scheduler`, `checker`: CP-SAT 후보 계산과 별도 실행 검사. 검사기는 솔버 모델 생성 로직을 재사용하지 않는다.
 - `Repository`, `Controller`: repository가 SQLite 쓰기·최신 버전 확인·지시 교체·로그의 원자적 저장을 구현하고 controller가 업무 호출 순서를 조율한다. `handle_report_batch`는 보고 해석 후 공통 처리 경로에 합류하며 보고 결과·사건·상태를 같은 트랜잭션으로 저장한다. 현재 상태는 `runs.snapshot_json`, 사건·근거·계획·검사·지시·관측·감사는 ID와 JSON payload를 가진 관계형 이력 테이블에 저장한다. 보고 수신 결과는 기존 감사 기록의 `REPORT_RESULT`에서 조회한다.
 - `Simulator`, `reporting`, `cli`: simulator는 미래 외부 사건과 승인된 phase의 완료 큐를 소유한다. **시간 진행과 지시 시작 요청을 조율하는 드라이버는 `cli.run_case`**다. reporting은 DB에서 추적·실행 CSV·요약을 내보내며 `inspect`는 저장된 요약을 표시한다.
+- `case_files`: 사례 ID 형식 검사와 해시 승인 대상인 사례별 입력 파일 경로. cli와 responses가 함께 쓴다.
+- `drive`: 실행이 끝난 뒤 CLI(`experiment`, `upload-drive`, `board-sync`)만 부른다. 허용 필드만 추린 실행 요약을 팀 드라이브 `runs/`에 올리고 보드 행을 반영한다. controller·simulator·모델 도구는 쓰지 않는다.
 
-저장소 루트에서 `uv sync --locked` 후 `uv run --locked python -m shipyard run --case D01 --output outputs/D01`로 실행하고, `uv run --locked python -m shipyard inspect --run-dir outputs/D01`로 요약을 확인한다. D02–D04도 같은 CLI를 사용한다. 기존 출력 디렉터리는 덮어쓰지 않는다. 독립 개발 채점은 `evaluation/score.py`의 별도 명령이다.
+저장소 루트에서 `uv sync --locked` 후 `uv run --locked python -m shipyard run --case D01 --output outputs/D01`로 실행하고, `uv run --locked python -m shipyard inspect --run-dir outputs/D01`로 요약을 확인한다. 다른 사례도 같은 CLI를 사용한다. 실행·채점·보드 업로드를 한 번에 하는 `experiment`와 나머지 명령은 [루트 README의 저장소 지도](../README.md#코드-srcshipyard)에 있다. 기존 출력 디렉터리는 덮어쓰지 않는다. 독립 개발 채점은 `evaluation/score.py`의 별도 명령이다.
 
-문장형 경로는 `uv run --locked python -m shipyard run --case D01 --output outputs/D01-fake --report-mode fake`로 실행한다. 기본 모드는 `structured`다. `simulation/reports/D01.jsonl`부터 D04까지의 보고·응답 대본은 CLI 드라이버만 읽으며 도착한 보고의 응답만 fake 모델에 전달한다. 기본 단일 구조는 보고당 최대 모델 호출 2회·근거 조회 1회이며(아래 `--agent-arch`의 B3·C는 3회) 중복 수신, 오래된 해석 문맥, 거절·timeout·형식 오류는 별도로 기록한다. 세부 정책은 [DEC-07](../docs/decisions.md#dec-07-문장형-보고-어댑터와-이후-llm-연결)을 따른다.
+문장형 경로는 `uv run --locked python -m shipyard run --case D01 --output outputs/D01-fake --report-mode fake`로 실행한다. 기본 모드는 `structured`다. `simulation/reports/<사례>.jsonl`의 보고·응답 대본은 CLI 드라이버만 읽으며 도착한 보고의 응답만 fake 모델에 전달한다. 기본 단일 구조는 보고당 최대 모델 호출 2회·근거 조회 1회이며(아래 `--agent-arch`의 B3·C는 3회) 중복 수신, 오래된 해석 문맥, 거절·timeout·형식 오류는 별도로 기록한다. 세부 정책은 [DEC-07](../docs/decisions.md#dec-07-문장형-보고-어댑터와-이후-llm-연결)을 따른다.
 
 선택적 연결 준비는 `uv sync --locked --extra llm` 후 `uv run --locked --extra llm python -m shipyard llm-preflight --llm-policy config/llm-policy.json`로 확인한다. 기본 preflight는 네트워크 없이 설정·SDK·키 존재 여부만 표시한다. `--check-access`를 명시하면 모델 metadata GET을 시도하지만 생성 권한·잔액·쿼터는 입증하지 않는다. 공용 정책은 `approved_for_paid_calls=false`, `project_id=null`로 유지하며 실제 D01은 별도 승인된 로컬 정책을 사용했다. 2026-11-23부터 API 키와 프로젝트 ID는 환경 변수 또는 루트 `.env`에서 읽는다.
 

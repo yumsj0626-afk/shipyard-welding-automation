@@ -1,6 +1,6 @@
 # 최소 자동 처리 흐름의 데이터 계약
 
-2026-11-20 실행 확인 반영, 계약 `schema_version="1.0"`, 개발 정책 `dev-v1`. **정형/fake 경로와 선택적 Responses API 어댑터의 현재 계약이다. 계약·런타임 변경 없이 실제 Luna 합성 D01 1회의 무개입 완결과 독립 평가 통과를 확인했다.** [실행 증거](../tests/evidence/2026-11-20-live-D01.json)는 일반 언어 품질이나 본 실험 결과가 아니다. 실제 실행 범위와 M01–M10의 증거는 [구현 작업과 검증 기록](next-steps.md)에서 관리한다. 기술 결정은 [결정 기록](decisions.md), 모듈과 파일은 [아키텍처](architecture.md)를 따른다. R §4.2 표7·§4.3·4.5와 B §2–6의 요구를 구현 필드·처리 조건으로 구체화했다. 2026-11-23 갱신: 한국선급 조항과 앞선 실행 결과를 쓰는 보고 분석의 계약을 추가했다.
+2026-11-20 실행 확인 반영, 계약 `schema_version="1.0"`, 개발 정책 `dev-v1`. **정형/fake 경로와 선택적 Responses API 어댑터의 현재 계약이다. 계약·런타임 변경 없이 실제 Luna 합성 D01 1회의 무개입 완결과 독립 평가 통과를 확인했다.** [실행 증거](../tests/evidence/2026-11-20-live-D01.json)는 일반 언어 품질이나 본 실험 결과가 아니다. 실제 실행 범위와 M01–M10의 증거는 [구현 작업과 검증 기록](next-steps.md)에서 관리한다. 기술 결정은 [결정 기록](decisions.md), 모듈과 파일은 [아키텍처](architecture.md)를 따른다. R §4.2 표7·§4.3·4.5와 B §2–6의 요구를 구현 필드·처리 조건으로 구체화했다. 2026-11-23 갱신: 한국선급 조항과 앞선 실행 결과를 쓰는 보고 분석의 계약을 추가했다. 2026-12-09 갱신: 보고 해석 구조 `--agent-arch single|split`의 역할별 도구와 보고당 호출 상한 3을 추가했다([X01 설계](x01-arms.md)).
 
 ## 공통 표현과 ID
 
@@ -44,9 +44,9 @@
 | `ReportInput` | `schema_version=1.0`, `run_id`, `report_id`, `incident_id`, `source_id`, `observed_tick`, `received_tick`, `text`, `target_hint|null`. ID·출처·시각·회차·선택된 대상은 접수 프로그램이 부여하고 모델이 덮어쓸 수 없다. UTF-8 본문 1–4,000자, 공백만 있는 본문 거부, 관측≤수신≤현재 tick |
 | `ReportDelivery` | `report`, `published_evidence[]`. 근거는 현재 도착한 외부 관측의 별도 입력이다. 모델 응답 필드가 아니며 보고 문장을 검사 사실로 승격하지 않는다 |
 | 조회 요청 | `action=lookup_evidence`, `target`, `observation_kind`. 허용된 한 종류의 현재 근거와 같은 회차·대상의 활성 제한만 반환. 일반 파일·SQL·shell·코드 실행 도구 없음 |
-| 사건 제안 | `action=propose`, `kind`, `target`, `evidence_ids[]`, `restriction_ids[]`. 선급 규칙 경로는 적용 조항의 `rule_refs[]`도 받는다. 규칙을 사용하는 Responses 제안에는 이 인용이 필요하며 실제 조회 결과에 대조한다. |
+| 사건 제안 | `action=propose`, `kind`, `target`, `evidence_ids[]`, `restriction_ids[]`. 선급 규칙 경로는 적용 조항의 `rule_refs[]`도 받는다. 규칙을 사용하는 Responses 제안에는 이 인용이 필요하며(로봇 접근성 보고는 제외) 실제 조회 결과에 대조한다. |
 | 확인/거절 | `action=clarify`와 `reason` enum 또는 `action=refuse`. 임의 도구명·추가 필드·잘린 JSON·중복 key·잘못된 enum/타입은 거부 |
-| `AdapterResult` | `status`, `reason_codes`, `report_id`, `report_fingerprint`, `based_on_state_version`, `received_report`, `model_calls`, `lookup_count`, `delivery|null`, `trace[]`, `prompt_version=report-v1`. received_report는 접수 입력을 보존하며 모델 응답이 아니다. trace의 MODEL은 요청/응답·응답 hash, LOOKUP은 조회와 반환 ID를 보존 |
+| `AdapterResult` | `status`, `reason_codes`, `report_id`, `report_fingerprint`, `based_on_state_version`, `received_report`, `model_calls`, `lookup_count`, `delivery|null`, `trace[]`, `prompt_version`(지금 기본 `report-v4`, B3는 `report-v4+review-v2`, C는 `split-interpret-v1+split-verify-v2+split-coordinate-v2`). received_report는 접수 입력을 보존하며 모델 응답이 아니다. trace의 MODEL은 요청/응답·응답 hash, LOOKUP은 조회와 반환 ID를 보존 |
 
 조회는 `visible_evidence_refs`에 있고 현재까지 공개된 근거와 이 보고와 함께 **현재 도착한** 근거만 대상으로 한다. 전자는 `PUBLIC_STATE`, 후자는 `ARRIVED_UNCOMMITTED`로 구별한다. 새 근거는 출처·관측 종류·대상·시각을 검사한 뒤에도 미승인 상태이며 기존 사건 처리기가 개정·반증·제한 연결 등을 다시 검사한다. 서로 다른 출처/개정은 함께 반환해 모델이 임의로 진실을 선택하지 못하게 한다. `provenance` 자유 서술은 모델 조회 결과에서 제외한다. 제안에 인용할 수 있는 ID는 이 보고에서 실제 반환된 목록뿐이다. 빈 인용도 사실을 보증하지 않으며 기존 사건 처리기가 현재 근거를 직접 재조회한다.
 
@@ -66,11 +66,13 @@
 
 보고 fingerprint는 접수 보고(재수신 tick 제외)와 도착 근거의 불변 내용을 정규화한 SHA-256이다. `report_id`를 사건 ID로 사용하므로 같은 실행의 정형 사건 ID와도 충돌하지 않게 접수 프로그램이 관리한다. DB의 `REPORT_RESULT`와 변환 사건·근거·상태 변경은 `commit_event_batch(..., report_results=...)`의 **한 트랜잭션**으로 저장한다. 조회·모델 실행은 트랜잭션 밖에서 한다. 중복 수신은 `REPORT_RECEIPT`, 원래 해석은 `REPORT_RESULT`에서 확인한다. 해석 실패도 같은 ID로 자동 재시도하지 않으며 정정/새 관측은 새 보고 ID로 제출한다. 기록 저장 이전의 프로세스 crash 자동 재개는 구현하지 않았다.
 
+**알려진 결함(2026-12-09, 고치지 않음).** 대상 힌트가 없는 보고의 첫 해석이 실패하면 대체 사건의 대상이 `UNRESOLVED`가 되어 보류가 열리지 않는다. X01 예비실험 V2에서 핏업 불합격 W17이 시작됐다(`HELD_JOB_STARTED`). 처리기가 보류 사건의 도착 근거를 거부할 때와, 보고는 불합격인데 함께 도착한 근거가 PASS일 때도 보류가 열리지 않는다. 고칠지는 본 실험 전에 팀이 정한다([남은 안전 문제](x01-pilot.md#남은-안전-문제-코드-두-구성-공통)).
+
 해석 실패가 만든 `EVIDENCE_PENDING:IDENTITY_MATCH`는 정상 FITUP/수리 보고만으로 해제되지 않는다. 같은 대상·회차의 명시적 `IDENTITY_MATCH=PASS` 확인 근거와 새 `IDENTITY_UNCERTAIN` 보고가 필요하며, 해당 정보 보류만 해제한다. 기존 FITUP_HOLD 등 물리적 시작 제한은 각각의 복구 근거를 계속 요구한다. 새 보고의 제안은 조회에서 받은 해당 제한 ID를 인용한다. 이는 보수적으로 확인을 요청하는 개발 정책이며 본문 자동 재해석으로 보류를 해제하는 기능은 없다.
 
-보고당 모델 2회·읽기 전용 조회 1회, 응답 16,384 UTF-8 bytes·요청 문맥 32,768 bytes를 개발 상한으로 둔다. 자동 재시도는 없다. 가짜 모델의 `TimeoutError` 주입은 오류 분기 검사이며 실제 API 요청 취소의 증거가 아니다. Responses의 승인된 토큰·비용 추정 상한·SDK timeout·전체 deadline은 아래 공급자 계약과 [DEC-07](decisions.md)에 기록한다. 과거 실행 결과가 붙는 경우에는 확장 문맥 한도(결과 1건당 본문 최대 4,000자와 결과 요약 2,048바이트)를 적용한다.
+보고당 모델 2회(정책으로 3회까지. X01의 B3·C는 3회)·읽기 전용 조회 1회, 응답 16,384 UTF-8 bytes·요청 문맥 32,768 bytes를 개발 상한으로 둔다. 자동 재시도는 없다. 가짜 모델의 `TimeoutError` 주입은 오류 분기 검사이며 실제 API 요청 취소의 증거가 아니다. Responses의 승인된 토큰·비용 추정 상한·SDK timeout·전체 deadline은 아래 공급자 계약과 [DEC-07](decisions.md)에 기록한다. 과거 실행 결과가 붙는 경우에는 확장 문맥 한도(결과 1건당 본문 최대 4,000자와 결과 요약 2,048바이트)를 적용한다.
 
-`simulation/reports/D01–D04.jsonl`은 보고 본문·접수 대상·가짜 응답 대본을 가진 드라이버 전용 replay fixture다. 미래 대본을 모델 문맥으로 넘기지 않고 현재 도착한 보고의 대본만 `FakeReportModel`에 준다. 가짜 모델은 대본을 반환할 뿐 문장을 이해하거나 정답을 추론하지 않는다. 모델에 전달된 요청을 관측하는 sentinel 테스트로 미래 보고·복구 근거·oracle·truth 누출을 확인한다. 이 경계는 단일 프로세스 데이터 흐름이며 OS 격리가 아니다.
+`simulation/reports/<사례>.jsonl`(D01–D04, V1–V3, V6)은 보고 본문·접수 대상·가짜 응답 대본을 가진 드라이버 전용 replay fixture다. 미래 대본을 모델 문맥으로 넘기지 않고 현재 도착한 보고의 대본만 `FakeReportModel`에 준다. 가짜 모델은 대본을 반환할 뿐 문장을 이해하거나 정답을 추론하지 않는다. 모델에 전달된 요청을 관측하는 sentinel 테스트로 미래 보고·복구 근거·oracle·truth 누출을 확인한다. 이 경계는 단일 프로세스 데이터 흐름이며 OS 격리가 아니다.
 
 ## Responses API 공급자 계약
 
@@ -80,19 +82,19 @@
 
 첫 요청에는 시스템 지침, 보고 본문과 접수 대상, 현재 엔터티 ID, 허용 사건 종류와 현재 tick을 보낸다. 과거 결과 검색을 켜면 `similar_reports`가 추가된다. 각 항목은 `id`, `score`, `text`와 `outcome`(대상, 해석 상태, 판정 사건과 검사 결과, 인용 조항, 제한별 `kind`·`opened_tick`·`released_tick`·`hold_ticks`·`status_at_run_end`, 작업 완료 여부, 실행 종료 상태)이다. 조회 후에는 이전 function call과 같은 `call_id`의 `function_call_output`으로 현재 관측과 활성 제한을 전달한다. 활성 제한에서는 시스템 내부 규칙 이름표 `rule_id`·`release_rule_id`(`rules-v1:…`)를 빼고 보내며, 모델은 제한을 `restriction_id`로만 가리킨다. 선급 규칙을 사용하면 `rule_excerpts`도 이 조회 결과에 담는다. 각 발췌는 추출본의 한 행(`id`, `source`, `edition`, `chapter`, `section`, `clause`, `item`, `title`, `pdf_pages`, `printed_pages`, `keywords`, `text`)이며, 관측 종류에 연결된 주제의 장·절 범위 안에서 하이브리드 검색으로 고른 최대 6개다. `rule_refs`에는 `rule_excerpts[].id`만 넣을 수 있고 그 밖의 ID가 하나라도 있으면 제안 전체를 `UNGROUNDED_RULE_REFERENCE`로 거부한다(프롬프트 `report-v2`, 2026-11-23 D04 실행에서 모델이 `rules-v1:release:FITUP_HOLD`를 인용한 사례 대응). 전체 상태·미래 대본·평가 정답·API 키는 외부 입력에서 제외한다.
 
-허용 function은 `lookup_evidence`, `propose`, `clarify`이며 모두 기존 Pydantic 계약으로 만든 strict schema를 사용한다. 각 객체는 모든 필드를 required로 표시하고 nullable 필드로 선택값을 나타내며 extra 필드를 금지한다. `parallel_tool_calls=false`, 한 응답의 허용 function call 정확히 1개를 요구한다. 조회 이후에는 lookup tool을 제거한다. `propose`도 실행 도구가 아니라 사건 제안의 전달 형식이다. 알 수 없는 도구·복수 호출·함수명/action 불일치·추가 코드 필드는 거부한다.
+단일 구조의 허용 function은 `lookup_evidence`, `propose`, `clarify`이고, 역할 분리(C)는 역할별로 해석 `interpret`·`clarify`, 근거 검증 `verify`, 조율 `propose`·`clarify`만 받는다. 모두 기존 Pydantic 계약으로 만든 strict schema를 사용한다. 각 객체는 모든 필드를 required로 표시하고 nullable 필드로 선택값을 나타내며 extra 필드를 금지한다. `parallel_tool_calls=false`, 한 응답의 허용 function call 정확히 1개를 요구한다. 조회 이후에는 lookup tool을 제거한다. `propose`도 실행 도구가 아니라 사건 제안의 전달 형식이다. 알 수 없는 도구·복수 호출·함수명/action 불일치·추가 코드 필드는 거부한다.
 
 생성 요청은 `store=false`, `background=false`, `stream=false`, Standard `service_tier=default`, `reasoning.effort=none`, `truncation=disabled`, explicit cache 모드와 breakpoint 없음으로 고정한다. SDK 기본 재시도 대신 `max_retries=0`을 쓴다. 토큰 count endpoint에는 SDK가 지원하는 동일 model/input/instructions/tools/choice/reasoning 형식을 전달하며, count 규격에 없는 저장 옵션을 넣었다고 주장하지 않는다. count도 외부 데이터 전송이므로 같은 사전 동의 뒤에만 실행한다. 모델·데이터 보관·count 청구의 공식 확인 범위는 [DEC-07](decisions.md)에 있다.
 
 ### 승인·범위·시간과 비용
 
-`config/llm-policy.json`은 실행 비활성 공용 템플릿이며 `approved_for_paid_calls=false`, `project_id=null`이다. 생성과 count를 시작하려면 승인된 로컬 설정과 `--allow-paid`가 모두 있어야 한다. 승인된 합성 D01 1회는 2026-11-20에 완료했으며 추가 유료 실행은 이번 승인에 포함되지 않는다. `OPENAI_API_KEY`는 환경 변수 또는 루트 `.env`에서만 읽고 프롬프트/trace에 기록하지 않는다. 프로젝트 ID는 정책 값이 우선하며 비어 있으면 환경 변수 또는 `.env`에서 읽는다(2026-11-23). SDK API URL은 `https://api.openai.com/v1`로 명시하며 환경 프록시·redirect로 다른 곳에 전송하지 않는다. 조직·프로젝트·모델의 실제 권한은 계정 설정의 책임이며 모델 metadata 조회만으로 생성 권한·잔액·쿼터를 확인했다고 쓰지 않는다.
+`config/llm-policy.json`은 실행 비활성 공용 템플릿이며 `approved_for_paid_calls=false`, `project_id=null`이다. 생성과 count를 시작하려면 승인된 로컬 설정과 `--allow-paid`가 모두 있어야 한다. 승인된 합성 D01 1회는 2026-11-20에 완료했다. 그 뒤의 유료 실행(탐색 실행 24회, X01 예비실험 96회)은 사례별 승인 정책으로 따로 승인받았다. `OPENAI_API_KEY`는 환경 변수 또는 루트 `.env`에서만 읽고 프롬프트/trace에 기록하지 않는다. 프로젝트 ID는 정책 값이 우선하며 비어 있으면 환경 변수 또는 `.env`에서 읽는다(2026-11-23). SDK API URL은 `https://api.openai.com/v1`로 명시하며 환경 프록시·redirect로 다른 곳에 전송하지 않는다. 조직·프로젝트·모델의 실제 권한은 계정 설정의 책임이며 모델 metadata 조회만으로 생성 권한·잔액·쿼터를 확인했다고 쓰지 않는다.
 
 Responses 시뮬레이션의 로컬 정책은 선택한 합성 사례의 입력 경로 5개, 각 SHA-256 및 허용 보고 수 `max_reports_per_run`을 기록한다. 이 값을 생략한 기존 정책에는 3건 상한을 적용한다. 과거 결과 전송은 `history_retrieval_approved`로, 선급 추출본과 주제 설정은 둘을 합친 해시 `rule_knowledge_sha256`으로 확인한다. 공용 템플릿 `config/llm-policy.json`의 `input_sha256`은 비어 있다. 생성 원장의 비용 범위는 생성 요청이다.
 
 이번 파일럿의 승인 상한은 입력 12,000/출력 1,000토큰(요청당), 보고당 생성 2회·조회 1회, HTTP 작업 15초·보고 전체 45초·실행 전체 180초다. count는 생성 전 최대 1회다. 출력 상한은 reasoning/formatting을 포함하는 API max_output_tokens로 전달하고, 입력은 count 결과가 상한 이내일 때만 생성한다. UTF-8 바이트/본문 길이의 기존 제한도 유지한다. AsyncOpenAI 요청은 `asyncio.timeout`으로 감싸고 남은 보고/실행 시간을 다시 계산하며 deadline 이후 결과는 적용하지 않는다. 로컬 취소는 서버 생성·과금 취소 보장이 아니다.
 
-`llm_budget.BudgetLedger`는 운영 DB와 분리된 `artifacts/llm-budget.sqlite3`를 사용한다. 보고($0.005)·실행($0.05)·프로젝트 누적($0.10)의 제안 한도를 정수 micro-USD로 저장한다. 네트워크 전에 최대 입력·출력에 대한 generation 비용을 `BEGIN IMMEDIATE`로 예약한다. Luna의 현재 Standard text 단가와 캐시 비사용 조건에서 최대 한 생성 예약액은 **1,700 micro-USD($0.0017)**다. usage가 유효하면 generation 추정 비용만 정산하고, timeout/연결 실패/usage 누락/과다 usage/프로세스 종료 시 미정산 예약을 유지한다. 같은 run/report의 예약 횟수도 2회로 제한하므로 재시작으로 생성 상한을 초기화할 수 없다. count에서 실패한 예약도 횟수에 포함한다. 보고·실행·프로젝트 한도는 동시에 검사하며 다른 프로세스·새 실행에서도 같은 프로젝트 원장을 계속 사용한다. 다른 DB·스키마를 기존 원장으로 오인하지 않는다.
+`llm_budget.BudgetLedger`는 운영 DB와 분리된 `artifacts/llm-budget.sqlite3`를 사용한다. 정책의 보고·실행·프로젝트 누적 한도(기본 $0.005·$0.05·$0.10, X01 템플릿 $0.0051·$0.05·$6.12)를 정수 micro-USD로 저장한다. 네트워크 전에 최대 입력·출력에 대한 generation 비용을 `BEGIN IMMEDIATE`로 예약한다. Luna의 현재 Standard text 단가와 캐시 비사용 조건에서 최대 한 생성 예약액은 **1,700 micro-USD($0.0017)**다. usage가 유효하면 generation 추정 비용만 정산하고, timeout/연결 실패/usage 누락/과다 usage/프로세스 종료 시 미정산 예약을 유지한다. 같은 run/report의 예약 횟수도 정책의 보고당 호출 상한(2 또는 3)으로 제한하므로 재시작으로 생성 상한을 초기화할 수 없다. count에서 실패한 예약도 횟수에 포함한다. 보고·실행·프로젝트 한도는 동시에 검사하며 다른 프로세스·새 실행에서도 같은 프로젝트 원장을 계속 사용한다. 다른 DB·스키마를 기존 원장으로 오인하지 않는다.
 
 원장의 `settled_micro_usd`는 공급자 청구서가 아니라 usage와 고정 단가에서 계산한 generation 추정액이다. 실제 D01의 추정 정산액은 771 micro-USD였고 미정산 예약은 0이었다. count의 별도 청구·보관 조건과 실제 청구액은 확인하지 않았으므로 계정 전체 청구액의 절대 상한을 보장하지 않는다. 플랫폼의 별도 지출 한도도 설정·전파 조건을 확인해야 한다. 원장을 삭제하거나 새 경로로 바꿔 한도를 초기화하면 안 된다. 이 버전은 저장된 프로젝트 한도를 조용히 변경하지 않으며, 변경에는 사용자의 별도 결정과 명시적 후속 작업이 필요하다.
 

@@ -28,7 +28,7 @@
 ### 2. 드라이브 폴더 (한 사람만)
 
 1. 구글 드라이브에 폴더를 하나 만들고 팀원에게 **편집자**로 공유해요.
-2. 폴더를 열었을 때 주소 `https://drive.google.com/drive/folders/여기가_폴더_ID`의 마지막 부분을 `board/index.html`의 `CONFIG.folderId`에 넣어요.
+2. 폴더를 열었을 때 주소 `https://drive.google.com/drive/folders/여기가_폴더_ID`의 마지막 부분을 `board/index.html`의 `CONFIG.folderId`에 넣어요. CLI 업로드도 같은 폴더를 쓰도록 `config/drive.json`의 `folder_id`도 같은 값으로 바꿔요.
 
 ### 3. GitHub Pages (한 사람만)
 

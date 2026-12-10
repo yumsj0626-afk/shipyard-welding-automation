@@ -1,8 +1,23 @@
 # 조선 용접 예외 대응 자동화
 
-용접 로봇에게 **"이 작업은 지금 시작할 수 없다"**는 보고가 들어오면, 그 작업만 멈추고 나머지 일정을 다시 짜서 계속 진행하게 하는 연구 시제품이다.
+**[실험 보드](https://yumsj0626-afk.github.io/shipyard-welding-automation/)**: 실행 비교, 로봇 타임라인, 할 일 (팀 구글 계정으로 로그인, [설정](board/README.md))
 
-> 실제 로봇이나 현장 데이터를 쓰지 않는다. 로봇 2대·작업 5개짜리 **가상 사례를 컴퓨터 안에서 시뮬레이션**한다.
+처음 보면 [저장소 지도](#저장소-지도)에서 폴더·코드·문서를 차례로 따라 들어갈 수 있다.
+
+## 한눈에 보기
+
+1. **구현 철학.** 제조 현장에 LLM을 그대로 쓰면 위험하다. 그래서 LLM은 보고를 해석해 제안만 하는 역할로 묶고, 상태·일정·안전 검증은 결정론적 코드와 CP-SAT가 맡는 시스템을 만들었다.
+2. **구성 요소의 효용.** 빡빡한 납기 시나리오 100개 중 62개에서 CP-SAT가 단순 규칙(EDD)보다 가중 지연이 적었다(나머지 38개는 같음). 선급 규칙 검색은 제2편 전체를 하이브리드(키워드+임베딩)로 찾게 바꿔 재현율@5가 0.48에서 0.78로 올랐다.
+3. **에이전트 구조 비교와 반전.** 단일(B3)과 역할 분리(C)로 예비실험 96회를 돌렸다. 두 구성에 같은 근거 규칙을 넣어 프롬프트를 고치자 B3는 11/24에서 22/24로 올랐고, 1차에서 0/3이던 V6도 3/3을 통과했다. C는 역할 사이에서 정보와 인용 책임이 끊겨 3/24에서 4/24에 그쳤다. 예비 결과라 결론에는 쓰지 않는다.
+4. **본 실험 전 결함 포착.** 예비실험 덕분에 대상 힌트가 없는 보고(V2)에서 보류가 열리지 않는 코드 수준 안전 결함을 본 실험 전에 찾았다. 이를 고치고 정답표·프롬프트를 동결한 뒤 본 실험 480회(사례 층화 CMH 검정)로 마감할 계획이다. 아직 고치지 않았고 본 실험은 승인 전이다([남은 문제](#남은-문제)).
+
+## 실험 질문 3개
+
+| 질문 | 실험 질문 | 검증 수단 | 핵심 답 |
+| --- | --- | --- | --- |
+| **EQ1** 시스템 신뢰성 | 비정형 예외 보고를 받아 도메인 안전 규칙과 정보 경계를 지키며 끝까지 복구·재편입할 수 있는가? | 자동 테스트 388개(M01–M10, 오류 주입), 3-OS CI, [시연 3회](docs/demo-plan.md#시연-실행-결과-2026-12-09)(D01→V1→D03) | 기본 사례와 시연 3회를 모두 통과했고 재사용 루프가 이어졌다. 단, 예비실험에서 대상 힌트가 없는 보고(V2)에 코드 안전 허점이 나왔다 |
+| **EQ2** 모듈 효용 | 왜 단순 규칙(EDD)이나 키워드 검색 대신 CP-SAT와 선급 하이브리드 RAG를 쓰는가? | [X05](docs/x05-edd.md)(시나리오 204개, 계획 612개), [선급 검색](docs/welding-rule-retrieval.md)(제2편 991조각, 질의 12개 재현율@5) | 빡빡한 납기에서 CP-SAT가 EDD보다 100개 중 62개 우위. 재현율@5 0.48 → 0.78 |
+| **EQ3** (RQ3) 에이전트 구조 | 같은 조건(모델·자료·솔버·보고당 호출 3회)에서 단일(B3)과 역할 분리(C)는 결과·비용·시간·실패 유형이 어떻게 다른가? | [X01 예비실험](docs/x01-pilot.md) 1·2차 96회(8사례 × 2구성 × 3회 × 2차수, 결과 DB 끔) | 2차 기준 B3 22/24, C 4/24. C는 비용이 낮지만($0.034 대 $0.055) 시간이 길고(평균 27.2초 대 17.9초) 조항 인용 사슬이 끊겼다. 통계적 결론은 본 실험 480회로 미룬다 |
 
 ## 어떤 문제를 푸나
 
@@ -264,34 +279,60 @@ V6·D02 불합격의 원인만 따로 가리는 재실험과 검색 평가 질�
 
 X01 본 실험의 설정과 관문은 [X03 초안](docs/x03-eval-settings.md#실행-전-관문)에 있다. 그 전의 계획과 유료 실행 전에 정할 것은 [다음 평가 계획](docs/next-steps.md#다음-평가-계획--2026-11-20-초안)과 [남은 RAG 검증](docs/next-steps.md#남은-검증--리포트-rag-2026-11-24)에 있다. 할 일의 담당과 진행은 [팀 보드](https://yumsj0626-afk.github.io/shipyard-welding-automation/)에서 관리한다.
 
-## 폴더 구조
+## 저장소 지도
 
-```text
-AGENTS.md          코딩 에이전트(Codex, Claude Code)가 따르는 실행·업로드 규칙
-.github/workflows/ 보드를 GitHub Pages에 배포하는 설정, OS별 테스트 CI
-data/dev/          사례별 초기 상태와 공개된 근거
-simulation/        앞으로 도착할 사건과 보고 문장 (시뮬레이션 드라이버만 읽음)
-evaluation/        채점 코드와 정답표 (채점기만 읽음)
-src/shipyard/      프로그램 본체
-tests/             테스트와 실행 증거
-config/            개발 정책, LLM 설정 템플릿, 선급 조항 주제 설정(rule-topics.json)
-references-local/  선급 규칙 추출본과 원본 자료 (Git 제외, 추출본은 팀 드라이브 references/에서 받음)
-artifacts/         결과 DB, 임베딩 캐시, 비용 원장 (Git 제외)
-docs/              설계와 기록
-board/             팀 프로젝트 보드 (GitHub Pages + 구글 드라이브, 설정은 board/README.md)
-outputs/           실행 결과 (Git 제외)
-```
+폴더 → 코드 → 문서 순서로 따라 들어가면 된다. 폴더마다 있는 README가 그 폴더의 자세한 설명이다.
 
-## 더 읽기
+### 폴더
 
-- [팀 보드](https://yumsj0626-afk.github.io/shipyard-welding-automation/): 명세·실험 결과·할 일 (팀 구글 계정으로 로그인, [설정](board/README.md))
-- [에이전트 작업 규칙](AGENTS.md): 실험 실행과 보드 업로드 규칙
-- [아키텍처](docs/architecture.md): 모듈별 역할과 처리 흐름
-- [데이터 계약](docs/data-contracts.md): 필드, 상태 변화, 실패 처리 규칙
-- [기술 결정](docs/decisions.md): 무엇을 왜 골랐는지
-- [개발 사례](data/README.md): 로봇·작업·시나리오의 값과 가정
-- [리포트 처리 사용법](docs/report-rag.md), [규칙 검색 안내](docs/welding-rule-retrieval.md): 선급 조항·앞선 결과 검색(RAG)
-- [시연 계획과 정답표 검토](docs/demo-plan.md): PoC 범위, 시연 절차, 팀이 확인할 표
-- [X01 설계](docs/x01-arms.md), [X03 평가 설정 초안](docs/x03-eval-settings.md), [X01 예비 결과](docs/x01-pilot.md): 단일 에이전트와 역할 분리 비교의 구조, 실행 설정과 관문, 예비 1·2차 결과
-- [검증 기록과 다음 작업](docs/next-steps.md): 날짜별 실행 증거, LLM 준비 절차
-- [설계 대조](docs/design-comparison.md), [출처](docs/sources.md): 원본 보고서와 달라진 점
+| 폴더 | 들어 있는 것 | 자세히 |
+| --- | --- | --- |
+| [`src/shipyard/`](src/shipyard/) | 프로그램 본체. 파일별 역할은 아래 [코드](#코드-srcshipyard) 표 | [src/README.md](src/README.md) |
+| [`data/`](data/) | 사례별 공개 초기 상태(`dev/<사례>/initial.json`)와 공개 근거(`evidence.json`). 시스템이 읽는다. 선급 PDF 추출기(`extract_kr_part2_rules.py`)도 여기 있다 | [data/README.md](data/README.md) |
+| [`simulation/`](simulation/) | 앞으로 도착할 사건(`dev/<사례>/events.jsonl`)과 보고 문장·fake 응답(`reports/<사례>.jsonl`). 시뮬레이션 드라이버만 읽는다 | [새 사례 추가](data/README.md#새-사례-추가) |
+| [`evaluation/`](evaluation/) | 채점기(`score.py`)와 사례별 정답표(`dev/<사례>/`), X01 집계(`compare_arms.py`), X05 비교(`edd_compare.py`), 조항 검색 평가(`rule_retrieval.py`). 정답표는 채점기만 읽는다 | [evaluation/README.md](evaluation/README.md) |
+| [`tests/`](tests/) | 테스트 388개(`test_*.py`)와 실행 증거(`evidence/`) | [tests/README.md](tests/README.md) |
+| [`config/`](config/) | 개발 정책(`dev-policy.json`), LLM 정책 템플릿(`llm-policy.json`, X01용 `llm-policy.x01.json`), 선급 조항 주제(`rule-topics.json`, 이전 18개 발췌본용 `rule-topics.curated.json`), 팀 드라이브 폴더(`drive.json`). `*.local.json`은 Git 제외 | [DEC-07](docs/decisions.md#dec-07-문장형-보고-어댑터와-이후-llm-연결) |
+| [`docs/`](docs/) | 설계·결정·실험 기록. 아래 [문서](#문서-docs) 표 | |
+| [`board/`](board/) | 팀 보드 화면(`index.html`), 시작 데이터(`seed.json`), 보드 행 변경 파일(`changes/`) | [board/README.md](board/README.md) |
+| [`.github/workflows/`](.github/workflows/) | 세 OS 테스트 CI(`test.yml`), 보드 GitHub Pages 배포(`board.yml`) | |
+| `references-local/`, `artifacts/`, `outputs/` | 선급 추출본, 결과 DB·임베딩 캐시·비용 원장, 실행 결과. 모두 Git 제외 | [결과 파일](#결과-파일) |
+| [`AGENTS.md`](AGENTS.md) | 코딩 에이전트(Codex, Claude Code)가 따르는 실행·업로드 규칙 | |
+
+### 코드 (`src/shipyard/`)
+
+[어떻게 동작하나](#어떻게-동작하나)의 흐름을 파일로 옮긴 표다. 위에서 아래로 보고 하나가 처리되는 순서다. 함수 이름과 권한은 [아키텍처](docs/architecture.md#모듈-책임과-권한)에 있다.
+
+| 단계 | 파일 | 하는 일 |
+| --- | --- | --- |
+| 실행 | [`cli.py`](src/shipyard/cli.py) | 명령행 진입점이자 시뮬레이션 드라이버. 사례를 읽고 가상 시간을 진행한다. 명령은 `run`, `experiment`, `run-live`, `inspect`, `prepare-case-policy`, `llm-preflight`, `upload-drive`, `board-sync`, `search-rules`, `search-reports`, `analyze-report` |
+| 사건 도착 | [`simulator.py`](src/shipyard/simulator.py) | 미래 사건과 작업 완료를 쥐고 있다가 그 시각이 되면 내준다 |
+| 조율 | [`controller.py`](src/shipyard/controller.py) | 아래 단계를 정해진 순서로 부른다 |
+| 보고 해석 | [`reports.py`](src/shipyard/reports.py), [`responses.py`](src/shipyard/responses.py) | 보고 문장을 근거 조회와 사건 제안으로 바꾼다. `reports`는 응답 검사·fake 모델·단일/역할 분리 구조, `responses`는 실제 모델 호출 |
+| 검색 | [`rule_knowledge.py`](src/shipyard/rule_knowledge.py), [`history.py`](src/shipyard/history.py), [`report_retrieval.py`](src/shipyard/report_retrieval.py) | 선급 조항 하이브리드 검색, 앞선 실행 결과의 기록·검색, 임베딩 클라이언트·단독 분석 |
+| 비용·설정 | [`llm_budget.py`](src/shipyard/llm_budget.py), [`openai_settings.py`](src/shipyard/openai_settings.py) | 호출 전 비용 예약·정산 원장, `.env`의 OpenAI 설정 읽기 |
+| 근거 검사 | [`events.py`](src/shipyard/events.py) | 도착한 근거를 다시 검사하고 보류 등록·해제를 제안한다 |
+| 제약 | [`constraints.py`](src/shipyard/constraints.py) | 보류·선행·능력·구역을 솔버용 고정 제약으로 바꾼다 |
+| 일정 | [`scheduler.py`](src/shipyard/scheduler.py) | CP-SAT로 가중 납기 지연 → 배정 변경 → 시작 이동 → 완료 시각 합 순서로 최소화한 일정을 계산한다 |
+| 검사 | [`checker.py`](src/shipyard/checker.py) | 솔버와 다른 코드로 계획과 작업 시작을 검사한다 |
+| 저장 | [`repository.py`](src/shipyard/repository.py), [`schema.sql`](src/shipyard/schema.sql) | SQLite 기준 상태와 이력. 기준 DB에 쓰는 유일한 곳 |
+| 내보내기 | [`reporting.py`](src/shipyard/reporting.py) | `trace.jsonl`·`execution.csv`·`summary.json`을 쓴다 |
+| 공통 | [`contracts.py`](src/shipyard/contracts.py), [`case_files.py`](src/shipyard/case_files.py) | 모든 데이터 형식(Pydantic), 사례 ID와 입력 경로 |
+| 실행 뒤 | [`drive.py`](src/shipyard/drive.py) | 결과를 팀 드라이브에 올리고 보드 행을 반영한다. 실행 경로에서는 쓰지 않는다 |
+| 실행 뒤 | [`evaluation/score.py`](evaluation/score.py) | 정답표와 대조해 독립 채점한다. 운영 코드를 import하지 않는다 |
+
+### 문서 (`docs/`)
+
+| 알고 싶은 것 | 문서 |
+| --- | --- |
+| 모듈별 역할, 처리 흐름, 파일 배치 | [아키텍처](docs/architecture.md) |
+| 필드, 상태 변화, 실패 처리 규칙 | [데이터 계약](docs/data-contracts.md) |
+| 무엇을 왜 골랐는지(DEC-01–10) | [기술 결정](docs/decisions.md) |
+| 로봇·작업·시나리오의 값과 가정 | [개발 사례](data/README.md) |
+| 선급 조항·앞선 결과 검색(RAG)의 사용법과 검색 방식 | [리포트 처리 사용법](docs/report-rag.md), [규칙 검색 안내](docs/welding-rule-retrieval.md) |
+| PoC 범위, 시연 절차, 팀이 확인할 정답표 | [시연 계획과 정답표 검토](docs/demo-plan.md) |
+| 단일 에이전트와 역할 분리 비교(X01)의 구조, 실행 설정과 관문, 예비 결과 | [X01 설계](docs/x01-arms.md), [X03 평가 설정 초안](docs/x03-eval-settings.md), [X01 예비 결과](docs/x01-pilot.md) |
+| 납기 우선 규칙(EDD·ATC)과 CP-SAT 비교(X05) | [X05](docs/x05-edd.md) |
+| 날짜별 실행 증거, LLM 준비 절차 | [검증 기록과 다음 작업](docs/next-steps.md) |
+| 원본 보고서와 달라진 점 | [설계 대조](docs/design-comparison.md), [출처](docs/sources.md) |
+| 실험 실행과 보드 업로드 규칙 | [에이전트 작업 규칙](AGENTS.md), [보드 설정](board/README.md) |
