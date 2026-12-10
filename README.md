@@ -325,6 +325,7 @@ X01 본 실험의 설정과 관문은 [X03 초안](docs/x03-eval-settings.md#실
 
 | 알고 싶은 것 | 문서 |
 | --- | --- |
+| 전체를 한 문서로: 수치, 비교·선택 과정, 진행·커밋 과정 | [프로젝트 종합 정리](docs/project-summary.md) |
 | 모듈별 역할, 처리 흐름, 파일 배치 | [아키텍처](docs/architecture.md) |
 | 필드, 상태 변화, 실패 처리 규칙 | [데이터 계약](docs/data-contracts.md) |
 | 무엇을 왜 골랐는지(DEC-01–10) | [기술 결정](docs/decisions.md) |
