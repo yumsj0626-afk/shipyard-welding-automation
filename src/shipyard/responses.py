@@ -274,6 +274,9 @@ class ResponsesReportModel:
                           "verification":self._checked(request.get("verification"),
                                                        RuleVerifyReply if with_rules else VerifyReply),
                           "known_ids":request["known_ids"],"allowed_event_kinds":request["allowed_event_kinds"]}
+                if with_rules:
+                    # Excerpts only: evidence and the report text still stop at the earlier roles.
+                    public["rule_excerpts"] = (lookup or {}).get("rule_excerpts", [])
             inputs = [{"role":"user","content":canonical(public)}]
             instructions = role_instructions(role, with_rules=with_rules, with_history=similar_reports is not None)
             tools = function_tools(with_rules=with_rules, role=role)

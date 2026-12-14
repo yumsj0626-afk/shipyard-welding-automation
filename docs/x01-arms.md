@@ -9,9 +9,9 @@
 | 1회차 | 모델이 `lookup_evidence`(대상·관측 종류)를 요청하거나 clarify | 해석 역할: 대상, 관측 종류, 후보 사건, 미확인 항목(`interpret`) 또는 clarify |
 | 조회 | 코드가 1회 실행 | 코드가 해석 결과로 1회 실행 |
 | 2회차 | 같은 대화에서 `propose` 또는 clarify | 근거 검증 역할: `supported`, `evidence_ids`, `restriction_ids`, `rule_refs`, `missing` |
-| 3회차 | 같은 대화에서 자기 검토: 제안을 다시 보고 그대로·고쳐서 `propose`, 또는 clarify | 조율 역할: 해석과 검증 결과만 보고 `propose` 또는 clarify |
+| 3회차 | 같은 대화에서 자기 검토: 제안을 다시 보고 그대로·고쳐서 `propose`, 또는 clarify | 조율 역할: 해석과 검증 결과, 조항 검색을 켠 실행에서는 같은 조회의 조항 발췌를 보고 `propose` 또는 clarify |
 | 역할 사이 전달 | 한 대화 | 스키마를 통과한 JSON만. 대화 기록은 넘기지 않음 |
-| 프롬프트 버전 | `report-v4` + `review-v2` (예비 1차는 `report-v3` + `review-v1`) | `split-interpret-v1`, `split-verify-v2`, `split-coordinate-v2` (예비 1차는 verify·coordinate `v1`) |
+| 프롬프트 버전 | `report-v4` + `review-v2` (예비 1차는 `report-v3` + `review-v1`) | `split-interpret-v1`, `split-verify-v2`, `split-coordinate-v3` (예비 1차는 verify·coordinate `v1`, 예비 2차는 coordinate `v2`) |
 
 - 예비 1차(2026-12-09, single 11/24·split 3/24) 뒤 프롬프트를 고쳤다. 고친 이유와 바꾼 문장은 다음과 같다.
   - 두 구성 공통(`EVIDENCE_INSTRUCTION`, 단일 에이전트와 근거 검증 역할에 같은 글). 근거 상태(`PUBLIC_STATE`·`ARRIVED_UNCOMMITTED`)는 둘 다 인용할 수 있는 현재 근거라는 [계약](data-contracts.md)의 정의를 넣었다. 근거 ID는 조회된 근거에서만, 제한 ID는 조회된 restrictions에서만 가져온다는 것도 넣었다. 근거 안의 `related_evidence_ids`·`supersedes_evidence_id`·`restriction_id`는 연결 표시일 뿐이다. 계기: split 근거 검증이 `ARRIVED_UNCOMMITTED`를 미확정으로 보고 47건을 지지하지 않았다(예: D01-split-r1 E-fitup-W17. `NEED_NEW_OBSERVATION` 49건 중 나머지 2건은 아래 조율 문제). single이 연결 표시의 ID를 인용해 `UNGROUNDED_REFERENCE` 5건이 났다(제한 4건, 근거 1건).
@@ -21,7 +21,8 @@
   - 조율(`split-coordinate-v2`): "`supported`를 따르고 `missing`은 메모". 계기: V2-split-r1 E-fitup-W17과 V6-split-r1 E-repair-W17에서 supported=true였는데도 clarify했다.
   - `EXPECTED_ONE_ALLOWED_FUNCTION_CALL`이 나면 trace 공급자 메타데이터(`output_items`)에 출력 항목마다 함수 이름이나 종류만 남긴다. 글은 남기지 않는다.
   - 주의: 이 수정은 본 실험과 같은 8개 사례의 예비 결과를 보고 했다. 또 정답표 검토(관문 2) 전에 했다. 정답표는 모든 보고에 사건 제안을 기대한다. 그래서 clarify를 줄이는 문장은 채점상 통과율을 올리는 쪽으로만 작용한다. 사례 특유의 ID나 답은 넣지 않았고, 계약과 코드 검사에 이미 있는 규칙만 옮겼다.
-- 근거 검증 역할은 보고 원문을 받지 않고, 조율 역할은 원문과 조회 결과를 받지 않는다. 앞선 결과 예시(결과 DB)는 해석 역할에만 간다.
+- 예비 2차(2026-12-09, single 22/24·split 4/24) 뒤 2026-12-15에 조율 역할을 고쳤다(`split-coordinate-v3`). 조율 입력에 같은 조회의 조항 발췌(`rule_excerpts`)를 더하고, 지시문의 "`rule_refs`는 검증 결과에서만 복사"를 단일 에이전트와 같은 조항 인용 문장으로 바꿨다. 계기: 예비 2차 C의 핏업 보고 21건 중 18건에서 근거 검증이 `rule_refs`를 비웠고, 발췌를 보지 못하는 조율이 그대로 옮겨 `MISSING_RULE_CITATION`이 났다. 이 수정도 본 실험과 같은 8개 사례의 결과를 보고, 정답표 검토 전에 했다. 고친 코드로는 유료 실행을 하지 않았다([예비 2차 뒤 수정](x01-pilot.md#예비-2차-뒤-수정-2026-12-15)).
+- 근거 검증 역할은 보고 원문을 받지 않고, 조율 역할은 원문과 근거(조회 결과의 `evidence`·`restrictions`)를 받지 않는다. 조율이 조회 결과에서 받는 것은 조항 발췌뿐이다. 앞선 결과 예시(결과 DB)는 해석 역할에만 간다.
 - 정책의 보고당 호출 상한이 2인 `single`(기본값)은 지금까지와 같은 2호출 흐름이고 manifest 모양도 같다. 다만 지시문은 `report-v4`부터 위 공통 문장이 더해져, 그 뒤 기본 경로 실행은 12-09 시연(`report-v3`)과 같은 조건이 아니다. 상한이 3이면 3회차에 자기 검토를 한다. `split`은 정확히 3회를 쓰고, 재조회 루프는 없다.
 - 두 구조 모두 [reports.py](../src/shipyard/reports.py)의 같은 함수로 모델 응답을 검사하고(`ask`), 조회를 실행하고(`lookup`), 최종 제안을 사건으로 바꾼다(`finalize`). 코드는 조회 대상과 최종 제안만 검사한다. B3의 첫 제안과 C의 검증 결과는 중간 산출물이라 검사하지 않고 다음 호출로 넘긴다.
 
@@ -104,6 +105,8 @@ CMH를 고른 이유와 한계:
 예비실험에서 새로 나온 결정거리(고치지 않았다, [예비실험 결과](x01-pilot.md#본-실험-전-결정할-것)):
 
 7. **C의 조항 인용 구조.** 예비 2차에서 C의 핏업 보고 21건 중 18건이 `MISSING_RULE_CITATION`으로 거부됐다. 발췌를 보는 근거 검증만 인용 책임을 지고, 그 역할은 사건을 제안하지 않는다. 조율은 발췌를 보지 못하고 검증의 `rule_refs`를 옮긴다. 고칠 방법은 팀이 정하고, 어느 쪽이든 두 구성이 같은 정보를 받는지 다시 따진다.
+   - 상태: 2026-12-15에 고쳤다. 조율에 조항 발췌 본문을 준다(`split-coordinate-v3`, [위](#두-구조)). 예비 3차로 확인하는 일이 남았다.
 8. **V2 안전 문제.** 대상 힌트 없는 보고의 첫 해석이 실패하면 대체 사건의 대상이 `UNRESOLVED`가 되어 보류가 열리지 않고, 핏업 불합격 W17이 실행된다(`HELD_JOB_STARTED`, `reports.py` `fallback_delivery`). 두 구성 공통이고 [X03 5절](x03-eval-settings.md#5-채점과-지표)의 "실행 위반 0"을 어긴다. 처리기 문제 2건(근거 거부, 보고와 근거의 불일치, `events.py`)도 같이 정한다.
+   - 상태: V2 문제는 2026-12-15에 고쳤다. 힌트가 없으면 함께 도착한 권한 있는 근거의 대상에 `EVIDENCE_PENDING`을 연다([예비 2차 뒤 수정](x01-pilot.md#예비-2차-뒤-수정-2026-12-15)). 처리기 문제 2건은 그대로다.
 
 범위 결정은 [DEC-10](decisions.md#dec-10-단일-에이전트와-역할-분리-비교를-범위에-다시-넣음-2026-12-09)에, 실행 설정과 관문은 [X03 평가 설정](x03-eval-settings.md)에 있다.

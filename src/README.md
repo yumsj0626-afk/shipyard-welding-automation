@@ -29,7 +29,7 @@
 
 `--agent-arch single|split`은 fake·responses 모드에서 보고 해석 구조를 고른다. `single`(기본)은 모델 하나가 조회를 요청하고 제안한다. 정책의 보고당 호출 상한이 3이면 3회차에 자기 검토를 한다(X01의 B3). `split`은 해석 → 코드 조회 → 근거 검증 → 조율 역할을 한 번씩 부르고 상한 3이 필요하다(C). 두 구조 모두 `reports.py`의 같은 응답 검사·조회·사건 변환을 거친다. fake 모드의 `split`은 사례의 단일 대본을 `split_fake_script`로 역할별 3단계로 바꿔 재생하는데, 근거 검증을 항상 지지로 고정하므로 실제 모델의 검증 실패는 재현하지 않는다. `--llm-ledger`는 responses 모드의 예산 원장 경로다. 원장 한도는 처음 연 정책 값으로 고정되고 한도가 다른 정책은 거부되므로, X01은 기존 `artifacts/llm-budget.sqlite3` 대신 새 원장을 단계별로 썼다. 구조와 비교 규칙은 [X01 설계](../docs/x01-arms.md)에 있다.
 
-프롬프트 버전은 `reports.py`의 상수이고 manifest `report_adapter`에 남는다. 지금 값은 단일 `report-v4`, 자기 검토 `review-v2`, 역할 분리 `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v2`다(2026-12-09 X01 예비 1차 뒤 수정). 기본 2호출 단일 경로도 지시문이 `report-v4`라서, 그 전 실행(`report-v1`–`v3`, 12-09 시연은 `report-v3`)과 같은 조건이 아니다.
+프롬프트 버전은 `reports.py`의 상수이고 manifest `report_adapter`에 남는다. 지금 값은 단일 `report-v4`, 자기 검토 `review-v2`, 역할 분리 `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v3`다(2026-12-09 X01 예비 1차 뒤 수정, 조율은 2026-12-15 예비 2차 뒤 수정). 기본 2호출 단일 경로도 지시문이 `report-v4`라서, 그 전 실행(`report-v1`–`v3`, 12-09 시연은 `report-v3`)과 같은 조건이 아니다.
 
 정형 사건은 LLM 없이 처리한다. 미래 외부 큐는 드라이버/시뮬레이터에만 있고 controller에는 현재 도착 사건·보고만 전달한다. 어댑터는 공개 snapshot과 현재 도착 근거에서 필요한 값만 모델 요청으로 구성한다. 공개 로더·금지 의존관계·누출과 모델 출력 경계를 테스트하며 단일 프로세스가 OS 보안 격리를 제공한다고 주장하지 않는다. 진행 단계·실제 증거는 [다음 작업과 검증 기록](../docs/next-steps.md)에서 확인한다.
 

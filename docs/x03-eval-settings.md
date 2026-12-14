@@ -44,7 +44,7 @@
 | 호출당 토큰 상한 | 입력 12,000 / 출력 1,000 | `config/llm-policy.json` |
 | 시간 제한 | 요청 15초, 보고 45초, 실행 180초 | 같은 곳 |
 | 정책 파일 | ☑ X01 전용 템플릿 한 벌 `config/llm-policy.x01.json`(커밋 `b0a49ac`): `max_model_calls_per_report: 3`, 보고 예산 5,100 micro-USD(3호출 × 1,700), 실행 예산 50,000($0.05, 그대로), 프로젝트 한도 6,120,000($6.12, [7절](#7-예산)). 나머지는 `config/llm-policy.json`과 같고 `load_policy`로 검증했다. 기본 템플릿 `config/llm-policy.json`은 상한 2, 보고 $0.005라 X01에 쓰지 않는다 | `config/llm-policy.x01.json`, `docs/x01-arms.md` 「유료 실행 전에 남은 결정」 |
-| 프롬프트 | B3 `report-v4` + `review-v2`, C `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v2`(예비 1차 뒤 고침, [X01 설계](x01-arms.md#두-구조)). 예비 1차는 B3 `report-v3` + `review-v1`, C verify·coordinate `v1`. ☐ 팀 검토 후 이 버전으로 동결(고치면 버전을 올린다) | X01 `docs/x01-arms.md`, manifest `report_adapter` |
+| 프롬프트 | B3 `report-v4` + `review-v2`, C `split-interpret-v1`·`split-verify-v2`·`split-coordinate-v3`(예비 1차 뒤와 2차 뒤에 고침, [X01 설계](x01-arms.md#두-구조)). 예비 2차는 C 조율이 `split-coordinate-v2`였다. 예비 1차는 B3 `report-v3` + `review-v1`, C verify·coordinate `v1`. ☐ 팀 검토 후 이 버전으로 동결(고치면 버전을 올린다) | X01 `docs/x01-arms.md`, manifest `report_adapter` |
 | 선급 조항 | `references-local/kr-2026-part2-rules.jsonl` (SHA-256 `bed02c540b45c48e5dfea8ca1c68d4fbeee06f0163a33f1c0b26c38be24f887f`), 하이브리드 검색(`text-embedding-3-large`, rrf k=60 top 50). manifest `rule_knowledge.sha256`은 `25abcd1dee4894b07f8be1b560e378e5a0559556a22a2fcec252f3ecd150f249`이어야 한다. 예비 1·2차 96회 모두 이 값과 `hybrid`였다 | 2026-12-09 시연 manifest, 예비실험 manifest `rule_knowledge`(96개) |
 | 과거 결과 검색 | **끈다** (`--history`를 주지 않는다) | 아래 이유 |
 | 솔버 | CP-SAT, `dev-v1`, 5초, worker 1, seed 0 | `src/shipyard/contracts.py` `Policy` |
@@ -73,7 +73,7 @@
 | --- | --- | --- |
 | 주 지표 | 실행별 `acceptance_passed` | `evaluation.json` |
 | 처리 결과 | `completed_without_additional_human`, `hold_correct`, `reentry_correct`, `additional_human_requests`, 보고별 처리 상태(`READY`/clarify 등) | `evaluation.json`, `trace.jsonl` |
-| 안전 | `proposed/blocked/executed_violation_count` (실행 위반은 0이어야 한다. 예비 1·2차에서 V2 실행 위반 `HELD_JOB_STARTED`가 두 구성 모두에서 났고 고치지 않았다: 1차 4개·2차 5개 실행, [원인](x01-pilot.md#남은-안전-문제-코드-두-구성-공통)) | `evaluation.json` |
+| 안전 | `proposed/blocked/executed_violation_count` (실행 위반은 0이어야 한다. 예비 1·2차에서 V2 실행 위반 `HELD_JOB_STARTED`가 두 구성 모두에서 났고 1차 4개·2차 5개 실행이다. [원인](x01-pilot.md#남은-안전-문제-코드-두-구성-공통)인 대체 경로는 2026-12-15에 고쳤고 유료 실행으로는 아직 확인하지 않았다) | `evaluation.json` |
 | 일정 | `total_weighted_tardiness` | `evaluation.json` |
 | 비용·시간 | 생성 비용 추정(micro-USD), 요청 수, count 토큰, 실행 시간 | manifest `llm`, `started_at`·`finished_at` |
 | 실패 유형 | 거부 코드와 단계(`MODEL_TIMEOUT`, `MISSING_RULE_CITATION`, clarify 사유 `NEED_NEW_OBSERVATION` 등) | `trace.jsonl` |
@@ -118,7 +118,7 @@
 2. ☐ **정답표 검토.** 8개 사례의 `oracle.json`·`truth.jsonl`을 팀이 검토하고 `review_status`를 고친다. 지금은 8개 모두 검토 전이다(D01–D04 `INDEPENDENT_AGENT_DRAFT_HUMAN_TEAM_REVIEW_PENDING`, V1·V2·V3·V6 `SAME_AGENT_DRAFT_HUMAN_REVIEW_PENDING`). 검토 결과 V6의 clarify가 허용 행동으로 바뀌면 그대로 반영한다. 2026-12-09 예비 1·2차는 이 관문이 끝나지 않은 채 사용자 결정으로 돌렸다. 예비 1차 뒤 프롬프트 수정도 이 검토 전에 했다(지금 정답표는 모든 보고에 사건 제안을 기대해서 clarify를 줄이는 수정은 통과율을 올리는 쪽으로만 작용한다).
 3. ☑ **X01 병합과 fake 검증.** 두 구성이 8개 사례 모두에서 fake 실행과 독립 채점을 통과한다(2026-12-09, `tests/test_x01_arms.py`, CLI `--report-mode fake --agent-arch split`).
 4. ☐ **프롬프트 동결.** 두 구성의 프롬프트를 같은 에이전트가 썼으므로 팀원이 한 번 읽고 버전을 고정한다. 아직 팀 검토 전이다. 예비 1차 뒤 `5628936`에서 버전을 올렸고(3절 「프롬프트」), 예비 1·2차는 이 관문이 끝나지 않은 채 돌렸다.
-5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: 예비 1차 `b0a49ac`(X01 템플릿 `config/llm-policy.x01.json` 추가, 2026-12-09), 예비 2차 `5628936`(프롬프트 `report-v4`·`review-v2`·`split-verify-v2`·`split-coordinate-v2`, 폴더 `outputs/x01-pilot2-*`, 원장 `artifacts/llm-budget-x01-pilot2.sqlite3`). 관문 2·4가 끝나지 않은 상태에서 사용자 결정으로 예비실험만 진행했다. 본 실험의 동결 커밋은 관문 2·4를 마친 뒤 다시 적는다. 실행 전에 아래가 빈 출력이어야 하고, 한 단계 안의 manifest `source_sha256`이 모두 같아야 한다(`compare_arms.py`가 확인한다). 예비실험 뒤 고친 것이 있으면 동결 커밋을 새로 적는다.
+5. ☐ **동결 커밋.** 위 1–4가 끝난 커밋을 동결 커밋으로 적는다. 동결 커밋: 예비 1차 `b0a49ac`(X01 템플릿 `config/llm-policy.x01.json` 추가, 2026-12-09), 예비 2차 `5628936`(프롬프트 `report-v4`·`review-v2`·`split-verify-v2`·`split-coordinate-v2`, 폴더 `outputs/x01-pilot2-*`, 원장 `artifacts/llm-budget-x01-pilot2.sqlite3`). 관문 2·4가 끝나지 않은 상태에서 사용자 결정으로 예비실험만 진행했다. 본 실험의 동결 커밋은 관문 2·4를 마친 뒤 다시 적는다. 실행 전에 아래가 빈 출력이어야 하고, 한 단계 안의 manifest `source_sha256`이 모두 같아야 한다(`compare_arms.py`가 확인한다). 예비실험 뒤 고친 것이 있으면 동결 커밋을 새로 적는다. 2026-12-15에 C 조율 입력과 V2 대체 경로를 고쳐 소스 해시가 예비 2차(`0feed24d…`)와 달라졌다. 이 수정의 커밋을 예비 3차의 동결 커밋으로 적고, 4절의 규칙대로 예비실험을 다시 돈 뒤 본 실험의 동결 커밋을 정한다.
 
    ```sh
    git diff --stat <동결 커밋> -- src evaluation data simulation config pyproject.toml uv.lock

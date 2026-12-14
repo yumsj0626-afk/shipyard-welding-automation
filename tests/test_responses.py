@@ -639,6 +639,24 @@ def test_only_the_used_proposal_must_cite_offered_rules(snapshot, report, create
         assert result.model_calls == 3
 
 
+def test_split_coordinator_sees_the_rule_excerpts_it_must_cite(snapshot, report, create_model):
+    # X01 pilot 2: the verifier left rule_refs empty and the coordinator, without the excerpts, could not cite.
+    policy = LLMPolicy(project_id="project-test", approved_for_paid_calls=True, max_model_calls_per_report=3,
+                       report_budget_micro_usd=5100, rule_knowledge_sha256="0" * 64)
+    model, wire, _ = create_model(policy=policy, replies=[
+        response([call("interpret", args=INTERPRET_ARGS)]),
+        response([call("verify", args=canonical({**json.loads(VERIFY_ARGS), "rule_refs": []}))]),
+        response([call("propose", args=arguments("propose", rule_refs=["KR-1"]))])])
+    result = interpret_report(report, snapshot, model, rule_knowledge=OneRule(), architecture="split",
+                              max_model_calls=3)
+    assert result.status == "READY"
+    coordinate = [payload for stage, payload in wire.requests if stage == "GENERATION"][2]
+    assert coordinate["instructions"] == reports.role_instructions("coordinate", with_rules=True, with_history=False)
+    sent = json.loads(coordinate["input"][0]["content"])
+    assert sent["rule_excerpts"] == [{"id": "KR-1", "text": "excerpt"}]
+    assert "lookup_result" not in sent and report.report.text not in canonical(coordinate)
+
+
 def test_split_roles_are_single_shot_requests_with_their_own_text_and_tools(snapshot, report, create_model):
     model, wire, ledger = create_model(policy=x01_policy(), replies=[
         response([call("interpret", args=INTERPRET_ARGS)]), response([call("verify", args=VERIFY_ARGS)]),

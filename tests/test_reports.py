@@ -306,12 +306,30 @@ def test_known_target_failures_become_common_path_information_hold(snapshot, rep
 
 def test_unknown_target_failure_requests_clarification_without_blanket_hold(snapshot, report):
     report.report.target_hint = None
+    report.published_evidence = []
     report.report.text = "어느 작업인지 확실하지 않지만 용접할 수 없습니다."
     result = interpret_report(report, snapshot, model_for(report, "malformed"))
     assert result.delivery.event.target.scope == "UNRESOLVED"
     updated, outcomes = apply_deliveries(snapshot, [result.delivery])
     assert outcomes[0]["reason_codes"] == ["IDENTIFY_TARGET_REQUIRED"]
     assert not updated.active_restrictions
+
+
+def test_hintless_failure_holds_the_job_named_by_authorized_arrival_evidence(snapshot, report):
+    # X01 pilot case V2: the model clarified a hint-less fit-up report and the failed job started.
+    report.report.target_hint = None
+    clarify = '{"action":"clarify","reason":"AMBIGUOUS_REPORT"}'
+    result = interpret_report(report, snapshot, model_for(report, clarify))
+    assert result.status == "NEEDS_CLARIFICATION" and result.delivery.published_evidence == []
+    updated, outcomes = apply_deliveries(snapshot, [result.delivery])
+    assert outcomes[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
+    assert [(r.kind, r.target.job_id) for r in updated.active_restrictions] == [("EVIDENCE_PENDING", "W17")]
+    assert not updated.evidence
+
+    report.published_evidence[0].source_id = "unregistered-source"
+    untrusted = interpret_report(report, snapshot, model_for(report, clarify))
+    assert untrusted.status == "INVALID_EVIDENCE" and untrusted.model_calls == 0
+    assert untrusted.delivery.event.target.scope == "UNRESOLVED"
 
 
 @pytest.mark.parametrize("text,target_hint,target,expected", [

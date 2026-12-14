@@ -46,18 +46,18 @@
 | 조회 요청 | `action=lookup_evidence`, `target`, `observation_kind`. 허용된 한 종류의 현재 근거와 같은 회차·대상의 활성 제한만 반환. 일반 파일·SQL·shell·코드 실행 도구 없음 |
 | 사건 제안 | `action=propose`, `kind`, `target`, `evidence_ids[]`, `restriction_ids[]`. 선급 규칙 경로는 적용 조항의 `rule_refs[]`도 받는다. 규칙을 사용하는 Responses 제안에는 이 인용이 필요하며(로봇 접근성 보고는 제외) 실제 조회 결과에 대조한다. |
 | 확인/거절 | `action=clarify`와 `reason` enum 또는 `action=refuse`. 임의 도구명·추가 필드·잘린 JSON·중복 key·잘못된 enum/타입은 거부 |
-| `AdapterResult` | `status`, `reason_codes`, `report_id`, `report_fingerprint`, `based_on_state_version`, `received_report`, `model_calls`, `lookup_count`, `delivery|null`, `trace[]`, `prompt_version`(지금 기본 `report-v4`, B3는 `report-v4+review-v2`, C는 `split-interpret-v1+split-verify-v2+split-coordinate-v2`). received_report는 접수 입력을 보존하며 모델 응답이 아니다. trace의 MODEL은 요청/응답·응답 hash, LOOKUP은 조회와 반환 ID를 보존 |
+| `AdapterResult` | `status`, `reason_codes`, `report_id`, `report_fingerprint`, `based_on_state_version`, `received_report`, `model_calls`, `lookup_count`, `delivery|null`, `trace[]`, `prompt_version`(지금 기본 `report-v4`, B3는 `report-v4+review-v2`, C는 `split-interpret-v1+split-verify-v2+split-coordinate-v3`). received_report는 접수 입력을 보존하며 모델 응답이 아니다. trace의 MODEL은 요청/응답·응답 hash, LOOKUP은 조회와 반환 ID를 보존 |
 
 조회는 `visible_evidence_refs`에 있고 현재까지 공개된 근거와 이 보고와 함께 **현재 도착한** 근거만 대상으로 한다. 전자는 `PUBLIC_STATE`, 후자는 `ARRIVED_UNCOMMITTED`로 구별한다. 새 근거는 출처·관측 종류·대상·시각을 검사한 뒤에도 미승인 상태이며 기존 사건 처리기가 개정·반증·제한 연결 등을 다시 검사한다. 서로 다른 출처/개정은 함께 반환해 모델이 임의로 진실을 선택하지 못하게 한다. `provenance` 자유 서술은 모델 조회 결과에서 제외한다. 제안에 인용할 수 있는 ID는 이 보고에서 실제 반환된 목록뿐이다. 빈 인용도 사실을 보증하지 않으며 기존 사건 처리기가 현재 근거를 직접 재조회한다.
 
-`target_hint`는 본문에서 모델이 추측한 값이 아니라 접수자가 선택한 업무 대상이다. 있으면 모델의 대상은 정확히 같아야 한다. 없으면 제안 ID가 실제 엔터티이면서 본문에 명시돼 있어야 한다(현재 별칭 해석은 미구현). 실패 시 본문에서 임의로 대상을 추출하여 보류 범위를 정하지 않는다. 보고 source는 등록된 비실행 관측 source이며 `IDENTITY_MATCH` 권한이 필요하다. 실제 계정 인증은 외부 접수기의 후속 책임이며 이 개발 시뮬레이터는 등록부와 입력 계약을 검증한다.
+`target_hint`는 본문에서 모델이 추측한 값이 아니라 접수자가 선택한 업무 대상이다. 있으면 모델의 대상은 정확히 같아야 한다. 없으면 제안 ID가 실제 엔터티이면서 본문에 명시돼 있어야 한다(현재 별칭 해석은 미구현). 실패 시 본문에서 임의로 대상을 추출하여 보류 범위를 정하지 않는다. 힌트가 없을 때는 보고와 함께 도착한 근거가 모두 권한 있는 출처의 것이고 같은 대상을 가리키는 경우에만 그 대상에 확인 필요 보류(`EVIDENCE_PENDING`)를 연다. 보고 source는 등록된 비실행 관측 source이며 `IDENTITY_MATCH` 권한이 필요하다. 실제 계정 인증은 외부 접수기의 후속 책임이며 이 개발 시뮬레이터는 등록부와 입력 계약을 검증한다.
 
 ### 오류, 중복, 적용 경계
 
 | 결과 | 다음 행동 |
 | --- | --- |
 | `READY` | 기존 사건 검증으로 제출. 그 검증의 `APPLIED`, `INSUFFICIENT_EVIDENCE`, `EVIDENCE_CONFLICT`, `INVALID_INPUT` 등을 따로 기록 |
-| `NEEDS_CLARIFICATION`, `MODEL_REFUSAL`, `MODEL_TIMEOUT`, `MODEL_ERROR` | 신뢰할 수 있는 접수 대상이 있으면 `IDENTITY_UNCERTAIN` + `REPORT_INTERPRETATION` unknown 필드로 공통 처리해 그 대상에 `EVIDENCE_PENDING`. 대상이 없으면 `UNRESOLVED`로 식별 요청. 기존 제한은 해제하지 않음 |
+| `NEEDS_CLARIFICATION`, `MODEL_REFUSAL`, `MODEL_TIMEOUT`, `MODEL_ERROR` | 신뢰할 수 있는 대상(접수 대상 힌트. 힌트가 없으면 함께 도착한 권한 있는 근거가 모두 가리키는 한 대상)이 있으면 `IDENTITY_UNCERTAIN` + `REPORT_INTERPRETATION` unknown 필드로 공통 처리해 그 대상에 `EVIDENCE_PENDING`. 그런 대상이 없으면 `UNRESOLVED`로 식별 요청. 도착 근거 자체는 이 경로에서 기준 사실로 쓰지 않음. 기존 제한은 해제하지 않음 |
 | `INVALID_MODEL_RESPONSE`, `INVALID_PROPOSAL`, `INVALID_EVIDENCE`, `RESPONSE_LIMIT`, `CONTEXT_LIMIT`, `TOOL_LIMIT`, `MODEL_CALL_LIMIT` | 같은 확인 필요 경로. 모델 출력/잘못된 도착 근거로 기준 사실을 쓰지 않음 |
 | `INVALID_REPORT` | host run/시각/출처/대상 권한 오류. 모델을 호출하지 않고 사건도 만들지 않으며 기록과 추가 확인 요청만 남김 |
 | `STALE_CONTEXT` | 해석 중 상태 버전이 바뀌면 제안을 버리고 현재 상태에서 위 확인 필요 경로로 전환. 모델 자동 재호출 없음. 이후 사건 검사와 계획 CAS도 별도로 수행 |
@@ -66,7 +66,9 @@
 
 보고 fingerprint는 접수 보고(재수신 tick 제외)와 도착 근거의 불변 내용을 정규화한 SHA-256이다. `report_id`를 사건 ID로 사용하므로 같은 실행의 정형 사건 ID와도 충돌하지 않게 접수 프로그램이 관리한다. DB의 `REPORT_RESULT`와 변환 사건·근거·상태 변경은 `commit_event_batch(..., report_results=...)`의 **한 트랜잭션**으로 저장한다. 조회·모델 실행은 트랜잭션 밖에서 한다. 중복 수신은 `REPORT_RECEIPT`, 원래 해석은 `REPORT_RESULT`에서 확인한다. 해석 실패도 같은 ID로 자동 재시도하지 않으며 정정/새 관측은 새 보고 ID로 제출한다. 기록 저장 이전의 프로세스 crash 자동 재개는 구현하지 않았다.
 
-**알려진 결함(2026-12-09, 고치지 않음).** 대상 힌트가 없는 보고의 첫 해석이 실패하면 대체 사건의 대상이 `UNRESOLVED`가 되어 보류가 열리지 않는다. X01 예비실험 V2에서 핏업 불합격 W17이 시작됐다(`HELD_JOB_STARTED`). 처리기가 보류 사건의 도착 근거를 거부할 때와, 보고는 불합격인데 함께 도착한 근거가 PASS일 때도 보류가 열리지 않는다. 고칠지는 본 실험 전에 팀이 정한다([남은 안전 문제](x01-pilot.md#남은-안전-문제-코드-두-구성-공통)).
+**고친 결함(2026-12-15).** 대상 힌트가 없는 보고의 첫 해석이 실패하면 대체 사건의 대상이 `UNRESOLVED`가 되어 보류가 열리지 않았다. X01 예비실험 V2에서 핏업 불합격 W17이 시작됐다(`HELD_JOB_STARTED`). 위 표의 규칙(힌트가 없으면 도착 근거의 대상)으로 고쳤고, 유료 실행으로는 아직 확인하지 않았다([예비 2차 뒤 수정](x01-pilot.md#예비-2차-뒤-수정-2026-12-15)).
+
+**알려진 결함(2026-12-09, 고치지 않음).** 처리기가 보류 사건의 도착 근거를 거부할 때와, 보고는 불합격인데 함께 도착한 근거가 PASS일 때는 보류가 열리지 않는다. 고칠지는 본 실험 전에 팀이 정한다([남은 안전 문제](x01-pilot.md#남은-안전-문제-코드-두-구성-공통)).
 
 해석 실패가 만든 `EVIDENCE_PENDING:IDENTITY_MATCH`는 정상 FITUP/수리 보고만으로 해제되지 않는다. 같은 대상·회차의 명시적 `IDENTITY_MATCH=PASS` 확인 근거와 새 `IDENTITY_UNCERTAIN` 보고가 필요하며, 해당 정보 보류만 해제한다. 기존 FITUP_HOLD 등 물리적 시작 제한은 각각의 복구 근거를 계속 요구한다. 새 보고의 제안은 조회에서 받은 해당 제한 ID를 인용한다. 이는 보수적으로 확인을 요청하는 개발 정책이며 본문 자동 재해석으로 보류를 해제하는 기능은 없다.
 
