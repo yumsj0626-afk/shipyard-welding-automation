@@ -242,7 +242,7 @@ async function sync(){
     const next = {};
     await Promise.all(files.map(async f => {
       const old = S.runs[f.id];
-      next[f.id] = old&&old.modifiedTime===f.modifiedTime ? old : {modifiedTime:f.modifiedTime, data:await content(f.id).catch(()=>null)};
+      next[f.id] = old?.data&&old.modifiedTime===f.modifiedTime ? old : {modifiedTime:f.modifiedTime, data:await content(f.id).catch(()=>null)};
     }));
     S.runs = next; S.phase='ready'; S.synced=new Date(); S.err=null;
   } finally { S.busy=false; render(); }
@@ -309,10 +309,22 @@ function reportTraces(p, labels){
     ['보류·대체 재배정', p.replan ? `tick ${p.replan.tick}에 다시 계획했어요. 목적값: ${Object.entries(p.replan.objectives).map(([k,v])=>`${OBJ[k]||k} ${v}`).join(' · ')||'계산하지 않음'}` : '이 보고 뒤에 다시 계획하지 않았어요.', p.replan ? (p.replan.applied===false ? `${p.replan.status} · 적용 안 됨(검사기 거절 등)` : p.replan.status) : '–', ''],
     ['보고 해석', past.length ? `앞선 실행 기록을 참고했어요: ${past.join(', ')}` : '참고한 앞선 실행 기록이 없어요.', `${past.length}건 참고`, (p.similar||[]).map(s=>s.id).join(' ')]];
 }
+// X01은 드라이브 파일 하나에 보드용 실행 기록 480개를 보관한다.
+function x01Runs(){
+  const bundle = Object.values(S.runs).find(r=>r.data?.schema==='shipyard-board-x01/1')?.data;
+  return Array.isArray(bundle?.runs) ? bundle.runs : [];
+}
 function runRows(kind){
+  if (!['results','execlogs','traces'].includes(kind)) return [];
   const out = [];
   const labels = Object.fromEntries(Object.values(S.runs).filter(r=>r.data?.manifest?.run_id).map(r=>[r.data.manifest.run_id, r.data.label]));
-  for (const [fid, {data:d}] of Object.entries(S.runs)) {
+  const entries = Object.entries(S.runs);
+  // 보드의 기존 실험 표와 섞지 않고, 선택한 실행의 로그만 펼친다.
+  if (kind!=='results' && S.view==='flow') {
+    const selected = x01Runs().find(r=>r.label===S.run);
+    if (selected) entries.push([selected.label, {data:selected}]);
+  }
+  for (const [fid, {data:d}] of entries) {
     if (!d || d.schema!=='shipyard-board-run/1') continue;
     const m = d.manifest||{}, ev = d.evaluation, sm = d.summary||{}, mode = m.report_mode||'structured';
     if (kind==='results') out.push({_id:'run:'+fid, _auto:true, scenario:m.case_id, run:d.label, date:(m.started_at||'').slice(0,10),
@@ -379,7 +391,7 @@ function table(kind, rs, o={}){
       })));
       if (open) out.push(h('tr',{class:'detail'},h('td',{colspan:cs.length},
         h('dl',null, rest.filter(f=>r[f.key]!=null&&r[f.key]!=='').map(f=>[h('dt',null,f.label),h('dd',null,val(f,r))])),
-        r._auto ? h('p',{class:'note'},'Python으로 올린 실행 결과라 여기서는 고칠 수 없어요. 드라이브의 runs 폴더에서 파일을 지우면 사라져요.')
+        r._auto ? h('p',{class:'note'},'드라이브에서 불러온 실행 기록은 읽기 전용이에요.')
           : S.token&&h('button',{class:'btn sm',type:'button',onclick:()=>openForm(kind,r)},'수정'))));
       return out;
     }))));
@@ -452,7 +464,9 @@ function gantt(run){
 function viewFlow(){
   const runs = [...new Set([...rows('execlogs'),...rows('traces')].map(r=>r.run).filter(Boolean))].sort();
   if (!runs.includes(S.run)) S.run = runs.find(r=>/LLM/.test(r)) || runs[0] || null;
-  return [runs.length>1 && h('div',{class:'tabs',role:'group','aria-label':'실행 선택'}, runs.map(r=>h('button',{class:'btn',type:'button','aria-pressed':String(r===S.run),onclick:()=>{S.run=r;render();}},r))),
+  return [S.run?.startsWith('x01-main-') && h('div',{class:'tabs'},
+      h('strong',null,S.run), h('a',{href:'#experiments'},'본 실험 비교로 돌아가기')),
+    runs.length>1 && h('div',{class:'tabs',role:'group','aria-label':'실행 선택'}, runs.map(r=>h('button',{class:'btn',type:'button','aria-pressed':String(r===S.run),onclick:()=>{S.run=r;render();}},r))),
     panel('timeline','타임라인','로봇별로 실제 수행한 구간이에요. 빨간 글씨는 그때 들어온 사건이에요. 1 tick은 가상의 시간 단위라 초·분으로 바꾸지 않아요.',{},()=>S.run ? gantt(S.run) : h('div',{class:'card state'},'아직 실행 기록이 없어요.')),
     section('traces','단계별 기록','고른 실행에서 무슨 일이 있었는지 시간순으로 보여 줘요. Python으로 올린 실행은 보고마다 원문 → 근거·조항 → 판정 → 제한 → 재계획 → 앞선 기록 참고 순으로 자동으로 채워지고, 여기서 고칠 수 없어요. 이 기록이 생기기 전에 올린 실행에는 나오지 않아요.','traces',{filter:r=>r.run===S.run,defaults:{run:S.run}}),
     section('stages','모듈별 입력과 출력','보고가 들어와 실행될 때까지 어느 모듈이 무엇을 받아 무엇을 넘기는지 정리했어요. 에이전트는 조회와 제안만 하고, 상태는 코드와 DB가 바꿔요.','stages',{open:false,body:pipeline})];
@@ -461,6 +475,43 @@ function viewData(){
   const k = S.dataTab, help = {jobs:'처리시간·납기·가중치는 모두 tick 기준이에요.',precedences:'뒤 작업은 앞 작업이 실제로 끝난 뒤에만 시작해요. 복구됐다고 끝난 건 아니에요.',events:'시뮬레이터가 정해진 시점에만 알려 주는 외부 입력이에요.',execlogs:'execution.csv에 기록된 실제 수행 구간이에요. Python으로 올린 실행도 여기에 함께 보여요.'};
   return [h('div',{class:'tabs',role:'group','aria-label':'데이터 종류'}, VIEW_KINDS.data.map(t=>h('button',{class:'btn',type:'button','aria-pressed':String(t===k),onclick:()=>{S.dataTab=t;render();}},KINDS[t].name))),
     section('data-'+k, KINDS[k].name, help[k], k)];
+}
+function x01Panel(){
+  const runs = x01Runs();
+  if (!runs.length) return null;
+  const cases = ['D01','D02','D03','D04','V1','V2','V3','V6'];
+  const byLabel = new Map(runs.map(r=>[r.label,r]));
+  const arm = (id,arch) => Array.from({length:30},(_,i)=>byLabel.get(`x01-main-${id}-${arch}-r${i+1}`));
+  const pairs = cases.map(id=>[id,arm(id,'single'),arm(id,'split')]);
+  if (runs.length!==480 || pairs.some(([,a,b])=>[...a,...b].some(r=>
+      r?.schema!=='shipyard-board-run/1' || typeof r.evaluation?.acceptance_passed!=='boolean')))
+    return h('p',{class:'banner',role:'alert'},'X01 실행 기록이 불완전해 통과율을 표시할 수 없어요.');
+  const rate = group => {
+    const passed = group.filter(r=>r.evaluation.acceptance_passed).length;
+    return `${passed}/${group.length} (${(100*passed/group.length).toFixed(1)}%)`;
+  };
+  const violations = group => group.reduce((n,r)=>n+r.evaluation.executed_violation_count,0);
+  const header = labels => h('thead',null,h('tr',null,labels.map(t=>h('th',{scope:'col'},t))));
+  const row = ([id,a,b],total=false) => h('tr',null,
+    h('th',{scope:'row'},total ? id : h('button',{type:'button',class:'btn sm',
+      'aria-pressed':String(S.x01Case===id),onclick:()=>{S.x01Case=S.x01Case===id?null:id;render();}},id)),
+    h('td',{class:'num'},rate(a)),h('td',{class:'num'},rate(b)),
+    h('td',{class:'num'},violations([...a,...b])));
+  const detail = r => h('td',null,h('a',{href:'#flow','aria-label':r.label+' 처리 흐름',
+    onclick:()=>{S.run=r.label; S.open.timeline=true; S.open.traces=true;}},
+    chip(r.evaluation.acceptance_passed?'통과':'실패'), ' ', r.label),
+    h('div',{class:'note'},`사람 확인 ${r.evaluation.additional_human_requests}건 · 실행 위반 ${r.evaluation.executed_violation_count}건`));
+  const selected = pairs.find(([id])=>id===S.x01Case);
+  return panel('x01','X01 본 실험','같은 합성 사례를 각 구성에서 30회씩 실행했어요. 통과 여부는 실행 단위로 채점하고, 실행 위반은 두 구성의 합계로 표시해요.',
+    {count:runs.length,extra:h('a',{href:REPO+'/blob/main/docs/x01-main.md',target:'_blank',rel:'noopener'},'실험 기록')},()=>[
+      h('p',{class:'note'},'2026-12-15 · 사례를 누르면 30회씩의 결과를 비교하고, 실행 이름을 누르면 처리 흐름을 볼 수 있어요.'),
+      h('div',{class:'card scroll tabs'},h('table',{'aria-label':'X01 사례별 통과율'},
+        header(['사례','단일 B3 통과율','역할 분리 C 통과율','실행 위반']),
+        h('tbody',null,row(['전체',pairs.flatMap(p=>p[1]),pairs.flatMap(p=>p[2])],true),pairs.map(p=>row(p))))),
+      selected && h('div',{class:'card scroll'},h('table',{'aria-label':selected[0]+' 회차별 결과'},
+        header([selected[0]+' 회차','단일 B3','역할 분리 C']),
+        h('tbody',null,selected[1].map((r,i)=>h('tr',null,h('th',{scope:'row'},i+1),detail(r),detail(selected[2][i]))))))
+    ]);
 }
 function viewExperiments(){
   const na = () => h('span',{class:'na'},'미측정');
@@ -473,8 +524,8 @@ function viewExperiments(){
     {label:'보고 정답 수',keys:['reportOk','reportTotal'],cls:'num',render:r=>r.reportOk==null||r.reportTotal==null ? na() : `${r.reportOk}/${r.reportTotal}`},
     {label:'제약 누락/과잉',keys:['missing','excess'],cls:'num',render:r=>r.missing==null&&r.excess==null ? na() : `${r.missing??'–'}/${r.excess??'–'}`},
     'accepted'];
-  return [section('results','시나리오별 결과','독립 평가(evaluation.json)와 실행 기록에서 옮긴 값이에요. ‘업로드’ 표시는 Python으로 올린 실행이에요. 재지 않은 값은 0이 아니라 ‘미측정’으로 둬요. 무개입 재개율은 사람 손을 거치지 않고 바르게 처리한 사건의 비율이에요.'
-      +(!rows('results',r=>r.agent==='역할 분리').length ? ' 역할 분리 구조로 돌린 결과는 아직 없어서, 지금 값은 개발 단계 확인용이에요.' : ''),'results',{cols}),
+  return [x01Panel(),section('results','시나리오별 결과','독립 평가(evaluation.json)와 실행 기록에서 옮긴 값이에요. ‘업로드’ 표시는 Python으로 올린 실행이에요. 재지 않은 값은 0이 아니라 ‘미측정’으로 둬요. 무개입 재개율은 사람 손을 거치지 않고 바르게 처리한 사건의 비율이에요.'
+      +(!x01Runs().length&&!rows('results',r=>r.agent==='역할 분리').length ? ' 역할 분리 구조로 돌린 결과는 아직 없어서, 지금 값은 개발 단계 확인용이에요.' : ''),'results',{cols}),
     section('solvercmp','CP-SAT · Gurobi 비교','기준별로 두 솔버에서 확인한 내용이에요.'+(!rows('results',r=>r.solver==='Gurobi').length ? ' Gurobi로는 아직 실행해 보지 않았어요.' : ''),'solvercmp',{open:false})];
 }
 function viewEvidence(){
